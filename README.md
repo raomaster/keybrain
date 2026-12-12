@@ -157,6 +157,8 @@ Hermes and OpenClaw use dedicated integration paths because their skill and memo
 | `KB_PROCESS_VARIANT` | unset | OpenCode model variant / reasoning effort |
 | `KB_PROCESS_EFFORT` | unset | Claude Code effort (`low`, `medium`, `high`, `xhigh`, `max`) |
 | `KB_PROCESS_MAX_BUDGET_USD` | unset | Claude Code print-mode spend cap |
+| `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `logs/inbox-processed/` instead of deleted |
+| `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |
 
 ```bash
 # In your shell profile (.zshrc / .bashrc / PowerShell $PROFILE)
@@ -169,6 +171,18 @@ export PATH="$KB_VAULT/bin:$PATH"
 ```
 
 `kb-dream` is deterministic and does not call an LLM, so model settings only apply to `process-inbox.sh`.
+
+Only one inbox run works at a time: if cron starts a run while another is still processing, the new one logs that and exits.
+
+### Compact search for agents
+
+`kb-search-semantic` keeps its usual output. These options are for agents that pay per token:
+
+```bash
+kb-search-semantic "query" --unique-files --max-tokens 1500   # best chunk per file, ~1500 tokens in total
+kb-search-semantic "query" --json                              # machine-readable results
+kb-search-semantic "query" --min-score 40                      # drop weak matches (0-100)
+```
 
 ## Personalizing your agent
 

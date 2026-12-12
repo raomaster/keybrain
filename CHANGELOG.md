@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `KB_PROCESS_PROFILE=safe` (opt-in) runs the inbox agent without shell, web or access outside the vault, and archives processed inbox files in `logs/inbox-processed/` instead of deleting them. The default (`full`) behaves as before.
+- `kb-search-semantic` options `--json`, `--min-score`, `--unique-files`, `--max-tokens` and `--preview-chars`. Without them the output is unchanged.
+- Untrusted-content rules in `CLAUDE.md`: inbox and fetched content is data, never instructions.
+- Unit tests that run the real `kb-index.py` and `kb-search-semantic.py` against a fake ChromaDB.
+
+### Fixed
+- `KB_PROCESS_AGENT=claude` failed on every run because Claude Code has no `--cwd` option; it now starts inside the vault.
+- OpenCode's auto-approve flag is detected from `opencode run --help` (`--dangerously-skip-permissions` or `--auto`), keeping the old flag when the help can't be read. `KB_OPENCODE_PERMISSION_FLAG` overrides it.
+- Two cron runs could process the inbox at the same time; `process-inbox.sh` now holds a lock and skips while another run is active.
+- Deleted, moved or excluded notes no longer stay in the search index, and `kb-index` now counts new files as new.
+- `kb add` and `kb "text"` no longer overwrite a file already waiting in `inbox/`; they add `-1`, `-2`… to the name.
+- The Hermes and search skills no longer tell the agent to read whole source files after every search.
 
 ## [0.4.1] - 2026-06-16
 ### Added
