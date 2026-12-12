@@ -8,10 +8,11 @@ Search the Knowledge Base about: **$ARGUMENTS**
 
 1. Run semantic search in ChromaDB:
    ```bash
-   kb-search-semantic "$ARGUMENTS" --results 8
+   kb-search-semantic "$ARGUMENTS" --results 8 --unique-files --max-tokens 2000
    ```
+   If the command rejects these options (KeyBrain older than this version), run it again without them.
 
-2. Read the full source files of the most relevant chunks returned (max 4 files)
+2. Answer from the excerpts when they are enough. Open a source file only when an excerpt is cut off (max 2 files), and read only the section you need
 
 3. If ChromaDB is empty or fails, search directly:
    - Read `${KB_VAULT:-$HOME/Knowledge}/wiki/_index.md`

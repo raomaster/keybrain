@@ -33,19 +33,21 @@ ${KB_VAULT}/
 
 All commands are in `${KB_VAULT}/bin/`. The `kb` main script is also on PATH.
 
-### Search (PRIMARY TOOL — use this constantly)
+### Search (PRIMARY TOOL — search before answering technical questions)
 
 ```bash
-kb-search-semantic "query terms" --results 6
+kb-search-semantic "query terms" --results 5 --unique-files --max-tokens 1500
 # With type filter:
-kb-search-semantic "query terms" --type article
-kb-search-semantic "query terms" --type decision
+kb-search-semantic "query terms" --type article --unique-files --max-tokens 1500
+kb-search-semantic "query terms" --type decision --unique-files --max-tokens 1500
 ```
 
+If the command rejects these options (KeyBrain older than this version), run it again without them.
+
 When searching:
-1. Always run semantic search FIRST before answering technical questions
-2. Read the full source files of the 2-3 most relevant results
-3. Synthesize the answer based on vault content
+1. Run semantic search FIRST before answering technical questions
+2. Answer from the returned excerpts whenever they are enough
+3. Open a source file only when an excerpt is cut off and you need the rest, and read only the section you need, not the whole file
 4. Cite sources with paths relative to the vault root
 
 If ChromaDB is empty, fall back to grep:
@@ -131,8 +133,8 @@ kb update
 
 When a user asks a technical question:
 
-1. **Search first**: `kb-search-semantic "user's question keywords" --results 5`
-2. **Read sources**: If relevant results found, read the full markdown files
+1. **Search first**: `kb-search-semantic "user's question keywords" --results 5 --unique-files --max-tokens 1500`
+2. **Read sources only if needed**: answer from the excerpts; open a file only for the section an excerpt cuts off
 3. **Answer with context**: Synthesize using vault knowledge + cite sources
 4. **Save if valuable**: If user shares something worth keeping, `kb "Decision: ..."` or `kb "text"`
 

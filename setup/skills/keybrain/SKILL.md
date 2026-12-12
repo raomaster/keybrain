@@ -24,14 +24,15 @@ When the user asks to search or consult their KB:
 1. Extract the actual search query from the user's request.
 2. Run:
    ```bash
-   kb-search-semantic "<query>" --results 8
+   kb-search-semantic "<query>" --results 8 --unique-files --max-tokens 2000
    ```
    If `kb-search-semantic` is not on `PATH`, run:
    ```bash
-   ${KB_VAULT:-$HOME/Knowledge}/bin/kb-search-semantic "<query>" --results 8
+   ${KB_VAULT:-$HOME/Knowledge}/bin/kb-search-semantic "<query>" --results 8 --unique-files --max-tokens 2000
    ```
+   If the command rejects these options (KeyBrain older than this version), run it again without them.
 3. If semantic search fails with a ChromaDB readonly database error, explain that the agent needs filesystem permission to the KeyBrain vault and retry only if the current environment has that access.
-4. Read the most relevant source files when needed.
+4. Answer from the excerpts when they are enough. Open a source file only when an excerpt is cut off, and read only the section you need.
 5. Answer the user's question directly. Cite vault-relative paths when useful.
 
 ## Save Durable Knowledge
