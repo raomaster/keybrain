@@ -619,6 +619,14 @@ ensure_profile_export "KB_VENV" "$VENV_DIR"
 ensure_profile_export "KB_CHROMADB" "$CHROMADB_DIR"
 ensure_profile_export "KB_PROCESS_AGENT" "$PROCESS_AGENT"
 
+# Remember the vault for shells and jobs that don't have KB_VAULT set.
+KB_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/keybrain"
+if [ ! -f "$KB_CONFIG_DIR/vault" ]; then
+  mkdir -p "$KB_CONFIG_DIR"
+  printf '%s\n' "$VAULT_DIR" > "$KB_CONFIG_DIR/vault"
+  log "Vault path saved to $KB_CONFIG_DIR/vault"
+fi
+
 if ! grep -q 'PATH="\$KB_VAULT/bin:\$PATH"' "$SHELL_RC" 2>/dev/null; then
   echo 'export PATH="$KB_VAULT/bin:$PATH"' >> "$SHELL_RC"
   log "KeyBrain bin added to PATH in $SHELL_RC"

@@ -150,7 +150,7 @@ Hermes and OpenClaw use dedicated integration paths because their skill and memo
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KB_VAULT` | `$HOME/Knowledge` | Vault location |
+| `KB_VAULT` | `$HOME/Knowledge` | Vault location. When unset, `kb` uses the path in `~/.config/keybrain/vault` (written by the installer), then `$HOME/Knowledge`, then the vault its own script lives in, and stops with a clear error if none is a KeyBrain vault |
 | `KB_VENV` | `$KB_VAULT/.venv` | Python virtual environment location |
 | `KB_CHROMADB` | `$KB_VAULT/.chromadb` | ChromaDB index location |
 | `KB_PROCESS_AGENT` | `opencode` | Agent backend for `kb process` (`opencode` or `claude`) |

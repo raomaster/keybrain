@@ -25,7 +25,41 @@
 
 set -euo pipefail
 
-VAULT="${KB_VAULT:-$HOME/Knowledge}"
+# Vault: KB_VAULT, else ~/.config/keybrain/vault, else $HOME/Knowledge,
+# else the vault this script lives in. Never fall back to a folder that
+# isn't a KeyBrain vault.
+resolve_vault() {
+  local candidate config
+  if [ -n "${KB_VAULT:-}" ]; then
+    printf '%s' "$KB_VAULT"; return 0
+  fi
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/keybrain/vault"
+  if [ -f "$config" ]; then
+    candidate=$(head -n 1 "$config" 2>/dev/null || true)
+    if [ -n "$candidate" ] && [ -d "$candidate/inbox" ]; then
+      printf '%s' "$candidate"; return 0
+    fi
+  fi
+  if [ -d "$HOME/Knowledge/inbox" ]; then
+    printf '%s' "$HOME/Knowledge"; return 0
+  fi
+  candidate=$(cd -P "$(dirname "$0")/.." 2>/dev/null && pwd || true)
+  if [ -n "$candidate" ] && [ -d "$candidate/inbox" ]; then
+    printf '%s' "$candidate"; return 0
+  fi
+  return 1
+}
+
+if ! VAULT=$(resolve_vault); then
+  echo "process-inbox: no KeyBrain vault found. Set KB_VAULT to your vault path." >&2
+  exit 1
+fi
+if [ ! -d "$VAULT/inbox" ]; then
+  echo "process-inbox: '$VAULT' has no inbox/ folder, so it doesn't look like a KeyBrain vault." >&2
+  echo "    Set KB_VAULT to your vault path." >&2
+  exit 1
+fi
+export KB_VAULT="$VAULT"
 VENV="${KB_VENV:-$VAULT/.venv}"
 LOG="$VAULT/logs/process.log"
 KB_PROCESS_AGENT="${KB_PROCESS_AGENT:-opencode}"
@@ -104,6 +138,19 @@ FILE_COUNT=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' 2>/dev/null | wc -l 
 
 if [ "$FILE_COUNT" -eq 0 ]; then
   exit 0
+fi
+
+# Stop with a clear message when the agent isn't installed.
+case "$KB_PROCESS_AGENT" in
+  opencode) AGENT_BIN="$OPENCODE_BIN"; AGENT_VAR="OPENCODE_BIN" ;;
+  claude) AGENT_BIN="$CLAUDE_BIN"; AGENT_VAR="CLAUDE_BIN" ;;
+  *) AGENT_BIN="" ;;
+esac
+if [ -n "$AGENT_BIN" ] && [ ! -x "$AGENT_BIN" ] && ! command -v "$AGENT_BIN" >/dev/null 2>&1; then
+  log "ERROR: $KB_PROCESS_AGENT not found (looked for $AGENT_BIN)."
+  log "  Install it, set $AGENT_VAR to its path, or choose the other agent with KB_PROCESS_AGENT=opencode or KB_PROCESS_AGENT=claude."
+  log "  The $FILE_COUNT file(s) stay in inbox/."
+  exit 127
 fi
 
 if ! acquire_lock; then

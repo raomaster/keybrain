@@ -12,11 +12,94 @@
 #   kb update-skills       → refresh the KeyBrain skills installed in your agents
 #
 # Configuration:
-#   KB_VAULT env var overrides default path ($HOME/Knowledge)
+#   KB_VAULT env var sets the vault path. Without it, kb looks in this order:
+#   ~/.config/keybrain/vault (written by the installer), $HOME/Knowledge,
+#   and the vault this kb script lives in. It never writes into a folder
+#   that isn't a KeyBrain vault.
 
 set -euo pipefail
 
-VAULT="${KB_VAULT:-$HOME/Knowledge}"
+is_vault() {
+  [ -f "$1/CLAUDE.md" ] && [ -f "$1/bin/process-inbox.sh" ]
+}
+
+# Folder of the vault that contains this script, following symlinks.
+script_vault() {
+  local src="$0" dir
+  while [ -L "$src" ]; do
+    dir=$(cd -P "$(dirname "$src")" 2>/dev/null && pwd)
+    src=$(readlink "$src")
+    case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+  done
+  (cd -P "$(dirname "$src")/.." 2>/dev/null && pwd)
+}
+
+VAULT_SOURCE="KB_VAULT"
+KB_VAULT_WAS_SET="${KB_VAULT:+yes}"
+if [ -n "${KB_VAULT:-}" ]; then
+  VAULT="$KB_VAULT"
+else
+  VAULT=""
+  CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/keybrain/vault"
+  if [ -f "$CONFIG_FILE" ]; then
+    CANDIDATE=$(head -n 1 "$CONFIG_FILE" 2>/dev/null || true)
+    if [ -n "$CANDIDATE" ] && is_vault "$CANDIDATE"; then
+      VAULT="$CANDIDATE"; VAULT_SOURCE="$CONFIG_FILE"
+    fi
+  fi
+  if [ -z "$VAULT" ] && is_vault "$HOME/Knowledge"; then
+    VAULT="$HOME/Knowledge"; VAULT_SOURCE="default (\$HOME/Knowledge)"
+  fi
+  if [ -z "$VAULT" ]; then
+    CANDIDATE=$(script_vault || true)
+    if [ -n "$CANDIDATE" ] && is_vault "$CANDIDATE"; then
+      VAULT="$CANDIDATE"; VAULT_SOURCE="location of this kb script"
+    fi
+  fi
+  if [ -z "$VAULT" ]; then
+    VAULT="$HOME/Knowledge"; VAULT_SOURCE="none found"
+  fi
+fi
+# Scripts started from here use the same vault.
+export KB_VAULT="$VAULT"
+
+# Stop with a clear message instead of writing into a folder that isn't a vault.
+require_vault() {
+  if [ "$VAULT_SOURCE" = "none found" ]; then
+    echo "kb: no KeyBrain vault found." >&2
+    echo "    Looked in ~/.config/keybrain/vault, \$HOME/Knowledge and next to this script." >&2
+    echo "    Set KB_VAULT to your vault path, for example: export KB_VAULT=\"/path/to/Knowledge\"" >&2
+    exit 1
+  fi
+}
+
+# require_script <name> → stop if a helper script is missing from the vault.
+require_script() {
+  if [ ! -f "$VAULT/bin/$1" ]; then
+    echo "kb: '$VAULT' has no bin/$1." >&2
+    echo "    If this isn't your vault, set KB_VAULT to the right path; otherwise run 'kb update' or reinstall." >&2
+    exit 1
+  fi
+}
+
+# Minimal checks that work even when the vault path is wrong.
+builtin_doctor() {
+  local agent="${KB_PROCESS_AGENT:-opencode}" count
+  echo "KeyBrain quick check"
+  echo "  Vault: $VAULT"
+  echo "  Chosen from: $VAULT_SOURCE"
+  if [ -n "${KB_VAULT_WAS_SET:-}" ]; then echo "  KB_VAULT: set"; else echo "  KB_VAULT: not set"; fi
+  for f in CLAUDE.md bin/process-inbox.sh bin/kb-doctor bin/kb-index.py; do
+    if [ -f "$VAULT/$f" ]; then echo "  ok      $f"; else echo "  missing $f"; fi
+  done
+  count=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
+  echo "  Inbox: $count pending file(s)"
+  if command -v "$agent" >/dev/null 2>&1; then
+    echo "  Agent: $agent found at $(command -v "$agent")"
+  else
+    echo "  Agent: $agent not found on PATH (set KB_PROCESS_AGENT=opencode or claude)"
+  fi
+}
 INBOX="$VAULT/inbox"
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 
@@ -40,6 +123,7 @@ unique_name() {
 
 case "${1:-}" in
   add)
+    require_vault
     if [ -z "${2:-}" ]; then
       echo "Usage: kb add <file>"
       exit 1
@@ -55,11 +139,15 @@ case "${1:-}" in
     ;;
 
   process)
+    require_vault
+    require_script process-inbox.sh
     echo "Processing inbox..."
     "$VAULT/bin/process-inbox.sh"
     ;;
 
   status)
+    require_vault
+    echo "Vault: $VAULT"
     count=$(find "$INBOX" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
     echo "Inbox: $count pending file(s)"
     echo "Last commit: $(cd "$VAULT" && git log -1 --format='%ar — %s' 2>/dev/null || echo 'no commits')"
@@ -67,11 +155,17 @@ case "${1:-}" in
 
   cron)
     shift
+    require_vault
+    require_script kb-cron
     "$VAULT/bin/kb-cron" "$@"
     ;;
 
   doctor)
     shift
+    if [ "$VAULT_SOURCE" = "none found" ] || [ ! -f "$VAULT/bin/kb-doctor" ]; then
+      builtin_doctor
+      exit 1
+    fi
     "$VAULT/bin/kb-doctor" "$@"
     ;;
 
@@ -86,11 +180,15 @@ case "${1:-}" in
     ;;
 
   update)
+    require_vault
+    require_script kb-update
     "$VAULT/bin/kb-update"
     ;;
 
   update-skills)
     shift
+    require_vault
+    require_script kb-update-skills
     bash "$VAULT/bin/kb-update-skills" "$@"
     ;;
 
@@ -108,6 +206,7 @@ case "${1:-}" in
       echo "  kb open            → open vault in file manager"
       exit 1
     fi
+    require_vault
     CONTENT="$*"
     mkdir -p "$INBOX"
     NAME=$(unique_name "$INBOX" "$TIMESTAMP.md")

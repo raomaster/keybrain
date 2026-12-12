@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb update-skills` refreshes the KeyBrain skills already installed in your agents (Claude Code, Codex, OpenCode, Copilot, Cursor, Gemini, Antigravity, Hermes, OpenClaw), backing up the previous files in `logs/skills-backup/`. It never installs into an agent that doesn't have the skill. `kb update` runs it after updating (`KB_UPDATE_SKILLS=false` skips it).
 
 ### Fixed
+- Wrong vault is no longer used silently (#12): without `KB_VAULT`, `kb` and `process-inbox.sh` look in `~/.config/keybrain/vault`, `$HOME/Knowledge` and their own vault, and stop with a clear message when none is a vault; `kb` passes the chosen vault to the scripts it starts; `kb status` shows the vault; `kb doctor` gives a quick check even when the vault is wrong; the installer saves the vault path.
+- `process-inbox.sh` explains a missing OpenCode or Claude Code binary (how to install it, set its path or pick the other agent) and leaves the inbox untouched; the exit code stays 127.
+- Claude Code processor receives its prompt through stdin, because `--allowedTools` swallowed a prompt passed after it (#11).
 - `KB_PROCESS_AGENT=claude` failed on every run because Claude Code has no `--cwd` option; it now starts inside the vault.
 - OpenCode's auto-approve flag is detected from `opencode run --help` (`--dangerously-skip-permissions` or `--auto`), keeping the old flag when the help can't be read. `KB_OPENCODE_PERMISSION_FLAG` overrides it.
 - Two cron runs could process the inbox at the same time; `process-inbox.sh` now holds a lock and skips while another run is active.
