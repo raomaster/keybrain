@@ -11,6 +11,7 @@
 #   kb update              → update KeyBrain framework from GitHub
 #   kb update --rollback   → undo the last update (framework files only)
 #   kb update-skills       → refresh the KeyBrain skills installed in your agents
+#   kb eval                → measure search quality on eval/questions.json
 #
 # Configuration:
 #   KB_VAULT env var sets the vault path. Without it, kb looks in this order:
@@ -187,6 +188,13 @@ case "${1:-}" in
     "$VAULT/bin/kb-update" "$@"
     ;;
 
+  eval)
+    shift
+    require_vault
+    require_script kb-eval
+    bash "$VAULT/bin/kb-eval" "$@"
+    ;;
+
   update-skills)
     shift
     require_vault
@@ -206,6 +214,7 @@ case "${1:-}" in
       echo "  kb update          → update KeyBrain framework"
       echo "  kb update --rollback → undo the last update"
       echo "  kb update-skills   → refresh skills installed in your agents"
+      echo "  kb eval            → measure search quality on your own questions"
       echo "  kb open            → open vault in file manager"
       exit 1
     fi

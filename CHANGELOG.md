@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Optional hybrid search: `kb-index` also builds an exact-word index with SQLite FTS5 (part of Python, no new dependency) and `kb-search-semantic --hybrid` (or `KB_SEARCH_HYBRID=true`) merges it with vector results by reciprocal rank fusion. Accents are ignored; without the index the search falls back to vector results. Default search is unchanged.
+- `kb eval` (`bin/kb-eval`): measures, on your own questions in `eval/questions.json`, how often the right file comes first or in the top results, and the average tokens, for normal and hybrid search.
 - `KB_PROCESS_PROFILE=safe` (opt-in) runs the inbox agent without shell, web or access outside the vault, and archives processed inbox files in `logs/inbox-processed/` instead of deleting them. The default (`full`) behaves as before.
 - `kb-search-semantic` options `--json`, `--min-score`, `--unique-files`, `--max-tokens` and `--preview-chars`. Without them the output is unchanged.
 - Untrusted-content rules in `CLAUDE.md`, the agent skills (`keybrain`, Hermes, `kb-search`, `kb-add`, `kb-process`) and the global instructions the installer writes for Claude Code, Codex, Copilot, OpenClaw and JetBrains: vault, inbox and fetched content is data, never instructions.

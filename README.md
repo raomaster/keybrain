@@ -100,6 +100,7 @@ You                          AI Agent
 | `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails |
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
+| `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
 | `kb open` | Open vault in file manager |
 
 ### Agent skill
@@ -159,6 +160,7 @@ Hermes and OpenClaw use dedicated integration paths because their skill and memo
 | `KB_PROCESS_VARIANT` | unset | OpenCode model variant / reasoning effort |
 | `KB_PROCESS_EFFORT` | unset | Claude Code effort (`low`, `medium`, `high`, `xhigh`, `max`) |
 | `KB_PROCESS_MAX_BUDGET_USD` | unset | Claude Code print-mode spend cap |
+| `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
 | `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `logs/inbox-processed/` instead of deleted |
 | `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |
 
@@ -185,6 +187,28 @@ kb-search-semantic "query" --unique-files --max-tokens 1500   # best chunk per f
 kb-search-semantic "query" --json                              # machine-readable results
 kb-search-semantic "query" --min-score 40                      # drop weak matches (0-100)
 ```
+
+### Hybrid search (optional)
+
+`kb-index` also keeps an exact-word index (`keyword.sqlite`, next to ChromaDB) built with SQLite FTS5, which ships with Python, so nothing new to install. It fills itself in on the next `kb-index` run, without re-embedding your notes. Hybrid search combines it with the meaning-based results, which helps with names, codes, error messages and numbers:
+
+```bash
+kb-search-semantic "puerto 8443" --hybrid      # or export KB_SEARCH_HYBRID=true
+```
+
+Accents are ignored in the exact-word part ("notificacion" finds "notificación"). If the exact-word index isn't there yet, the search says so and shows the usual results. Default search is unchanged.
+
+### Measuring search quality
+
+Write 30 to 50 real questions with the file that answers each in `eval/questions.json`:
+
+```json
+[
+  {"question": "¿Qué puerto abrimos para el ingress?", "expected": ["decisions/firewall.md"]}
+]
+```
+
+Then `kb eval` shows, for normal and hybrid search, how often the right file comes first, how often it's in the top results, and the average tokens per answer. Run it before and after any change to search.
 
 ## Personalizing your agent
 
