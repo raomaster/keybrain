@@ -16,6 +16,7 @@ Choose the model in either place (the environment variable wins):
 "default" in either place means ChromaDB's built-in model.
 """
 
+import contextlib
 import hashlib
 import os
 import re
@@ -178,14 +179,38 @@ def context_text(title: str, section: str, chunk: str) -> str:
     return "\n".join(lines)
 
 
+@contextlib.contextmanager
+def quiet_native_stderr():
+    """Hide messages that native libraries print straight to stderr.
+
+    onnxruntime logs hardware-discovery warnings when it starts, before its
+    own log level can be set. Python errors still raise as usual.
+    """
+    try:
+        sys.stderr.flush()
+        saved = os.dup(2)
+    except (OSError, ValueError):
+        yield
+        return
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(devnull, 2)
+        yield
+    finally:
+        os.dup2(saved, 2)
+        os.close(saved)
+        os.close(devnull)
+
+
 class Embedder:
     """Mean-pooled, normalized sentence embeddings from an ONNX model."""
 
     def __init__(self, model, path: Path = None):
         try:
             import numpy as np
-            import onnxruntime as ort
             from tokenizers import Tokenizer
+            with quiet_native_stderr():
+                import onnxruntime as ort
         except ImportError as exc:
             raise EmbedError(
                 f"{model} needs onnxruntime, tokenizers and numpy, which ChromaDB "
@@ -211,8 +236,9 @@ class Embedder:
         threads = os.environ.get("KB_EMBED_THREADS", "")
         if threads.isdigit() and int(threads) > 0:
             opts.intra_op_num_threads = int(threads)
-        self.sess = ort.InferenceSession(str(path / "model.onnx"), sess_options=opts,
-                                         providers=["CPUExecutionProvider"])
+        with quiet_native_stderr():
+            self.sess = ort.InferenceSession(str(path / "model.onnx"), sess_options=opts,
+                                             providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.sess.get_inputs()}
         outputs = [o.name for o in self.sess.get_outputs()]
         self.output = "last_hidden_state" if "last_hidden_state" in outputs else outputs[0]

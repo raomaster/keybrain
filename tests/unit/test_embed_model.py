@@ -221,3 +221,17 @@ def test_eval_reports_the_model(tmp_path):
     assert json.loads(as_json.stdout)[0]["model"] == MODEL
     plain = run("kb-eval.py", ["--mode", "vector", "--json"], env)
     assert "model" not in json.loads(plain.stdout)[0]
+
+
+def test_quiet_native_stderr_hides_only_inside_the_block(tmp_path):
+    script = tmp_path / "noisy.py"
+    script.write_text(
+        "import os, sys\n"
+        f"sys.path.insert(0, {str(REPO_ROOT / 'bin')!r})\n"
+        "import kb_embed\n"
+        "with kb_embed.quiet_native_stderr():\n"
+        "    os.write(2, b'native noise\\n')\n"
+        "os.write(2, b'kept\\n')\n")
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    assert result.returncode == 0
+    assert result.stderr == "kept\n"
