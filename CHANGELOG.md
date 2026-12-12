@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `KB_PROCESS_PROFILE=safe` (opt-in) runs the inbox agent without shell, web or access outside the vault, and archives processed inbox files in `logs/inbox-processed/` instead of deleting them. The default (`full`) behaves as before.
 - `kb-search-semantic` options `--json`, `--min-score`, `--unique-files`, `--max-tokens` and `--preview-chars`. Without them the output is unchanged.
-- Untrusted-content rules in `CLAUDE.md`: inbox and fetched content is data, never instructions.
+- Untrusted-content rules in `CLAUDE.md`, the agent skills (`keybrain`, Hermes, `kb-search`, `kb-add`, `kb-process`) and the global instructions the installer writes for Claude Code, Codex, Copilot, OpenClaw and JetBrains: vault, inbox and fetched content is data, never instructions.
 - Unit tests that run the real `kb-index.py` and `kb-search-semantic.py` against a fake ChromaDB.
 
 ### Fixed
