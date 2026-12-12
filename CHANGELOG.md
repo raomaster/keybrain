@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Everything in this release is backward compatible: defaults are unchanged, new behavior is opt-in, and no new Python package is needed.
 
 ### Upgrade notes
-- `kb update` from 0.4.1 is run by the 0.4.1 updater, which replaces `bin/` and so removes the Windows `bin/kb.ps1` wrapper. On Windows, run `setup/install.ps1` again after updating. Later updates keep it.
-- The 0.4.1 updater doesn't refresh your agents' skills. Run `kb update-skills` once after updating to get the new skill rules. Later updates do it for you.
-- The first `kb-index` after updating also builds the exact-word index for hybrid search, without re-embedding your notes.
+- `kb update` is all you need, also from 0.4.1. The 0.4.1 updater replaces `bin/` and runs nothing else, so 0.5.0 finishes the upgrade by itself:
+  - The first `kb` command or inbox run after updating refreshes your agents' KeyBrain skills once (`kb update-skills --if-needed`, recorded in `logs/skills-version`; `KB_UPDATE_SKILLS=false` skips it).
+  - On Windows, `bin/kb.ps1` now ships with KeyBrain, so the update brings it back with default paths and agent detection. `KB_VENV`, `KB_CHROMADB` and `KB_PROCESS_AGENT` override them. A wrapper written by the installer is kept by later updates.
+  - The first `kb-index` builds the exact-word index for hybrid search, without re-embedding your notes.
 
 ### Added
 - Optional hybrid search: `kb-index` also builds an exact-word index with SQLite FTS5 (part of Python, no new dependency) and `kb-search-semantic --hybrid` (or `KB_SEARCH_HYBRID=true`) merges it with vector results by reciprocal rank fusion. Accents are ignored; without the index the search falls back to vector results. Default search is unchanged.
@@ -23,7 +24,7 @@ Everything in this release is backward compatible: defaults are unchanged, new b
 - `kb-search-semantic` options `--json`, `--min-score`, `--unique-files`, `--max-tokens` and `--preview-chars`. Without them the output is unchanged.
 - Untrusted-content rules in `CLAUDE.md`, the agent skills (`keybrain`, Hermes, `kb-search`, `kb-add`, `kb-process`) and the global instructions the installer writes for Claude Code, Codex, Copilot, OpenClaw and JetBrains: vault, inbox and fetched content is data, never instructions.
 - Unit tests that run the real `kb-index.py` and `kb-search-semantic.py` against a fake ChromaDB.
-- `kb update-skills` refreshes the KeyBrain skills already installed in your agents (Claude Code, Codex, OpenCode, Copilot, Cursor, Gemini, Antigravity, Hermes, OpenClaw), backing up the previous files in `logs/skills-backup/`. It never installs into an agent that doesn't have the skill. `kb update` runs it after updating (`KB_UPDATE_SKILLS=false` skips it).
+- `kb update-skills` refreshes the KeyBrain skills already installed in your agents (Claude Code, Codex, OpenCode, Copilot, Cursor, Gemini, Antigravity, Hermes, OpenClaw), backing up the previous files in `logs/skills-backup/`. It never installs into an agent that doesn't have the skill. `kb update` runs it after updating (`KB_UPDATE_SKILLS=false` skips it). `kb` and the inbox job run it once per new version with `--if-needed`, so an update made by an older `kb update` also refreshes them.
 
 ### Fixed
 - `kb update` is safer (#10): it warns about files waiting in `inbox/` and uncommitted changes in framework files, backs up the current framework files and `VERSION` to `logs/update-backup/`, checks the download before replacing anything (a failed download no longer changes `VERSION`), never downgrades a newer local version, keeps the Windows `bin/kb.ps1` wrapper, and adds `kb update --rollback` and `kb update --yes`. These checks apply from the update after this release, because each update runs the `kb update` already installed.

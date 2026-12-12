@@ -1,0 +1,63 @@
+# kb - KeyBrain capture for Windows PowerShell
+# kb.ps1 shipped with KeyBrain. The installer writes its own copy here with
+# your settings, and `kb update` keeps that copy. This file is only used when
+# an older `kb update` removed it: it finds the vault from its own location and
+# uses the installer's default folders unless KB_VAULT, KB_VENV, KB_CHROMADB or
+# KB_PROCESS_AGENT say otherwise.
+param([string]$Command, [Parameter(ValueFromRemainingArguments=$true)][string[]]$KbArgs)
+$VAULT = $env:KB_VAULT
+if (-not $VAULT) { $VAULT = Split-Path -Parent $PSScriptRoot }
+$RUNTIME = "$env:LOCALAPPDATA\KeyBrain"
+$VENV = $env:KB_VENV
+if (-not $VENV) { $VENV = "$RUNTIME\venv" }
+$CHROMADB = $env:KB_CHROMADB
+if (-not $CHROMADB) { $CHROMADB = "$RUNTIME\chromadb" }
+$env:KB_VAULT = $VAULT
+$env:KB_VENV = $VENV
+$env:KB_CHROMADB = $CHROMADB
+if (-not $env:KB_PROCESS_AGENT) {
+    if (Get-Command opencode -ErrorAction SilentlyContinue) { $env:KB_PROCESS_AGENT = "opencode" }
+    elseif (Get-Command claude -ErrorAction SilentlyContinue) { $env:KB_PROCESS_AGENT = "claude" }
+}
+$INBOX = "$VAULT\inbox"
+$TIMESTAMP = Get-Date -Format "yyyyMMdd-HHmmss"
+$ArgText = ($KbArgs -join " ").Trim()
+
+switch ($Command) {
+    "add" {
+        if (-not $ArgText) { Write-Host "Usage: kb add <file>"; exit 1 }
+        Copy-Item $ArgText $INBOX\
+        Write-Host "Added: $(Split-Path -Leaf $ArgText) -> inbox/"
+    }
+    "process" {
+        Write-Host "Processing inbox..."
+        bash "$VAULT\bin\process-inbox.sh"
+    }
+    "index" {
+        & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-index.py" @KbArgs
+    }
+    "search" {
+        if (-not $ArgText) { Write-Host "Usage: kb search <query>"; exit 1 }
+        & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-search-semantic.py" @KbArgs
+    }
+    "status" {
+        $count = (Get-ChildItem $INBOX -File | Where-Object Name -ne ".gitkeep").Count
+        Write-Host "Inbox: $count pending file(s)"
+        Push-Location $VAULT; $last = git log -1 --format="%ar - %s" 2>$null; Pop-Location
+        Write-Host "Last commit: $last"
+    }
+    "cron" {
+        bash "$VAULT\bin\kb-cron" @KbArgs
+    }
+    "doctor" {
+        bash "$VAULT\bin\kb-doctor" @KbArgs
+    }
+    "open" { Start-Process explorer.exe $VAULT }
+    default {
+        if (-not $Command) { Write-Host "Usage: kb <text> | kb add <file> | kb process | kb status | kb cron status | kb doctor"; exit 1 }
+        $content = $Command
+        if ($ArgText) { $content += " $ArgText" }
+        $content | Out-File -FilePath "$INBOX\$TIMESTAMP.md" -Encoding utf8
+        Write-Host "Saved to inbox: $TIMESTAMP.md"
+    }
+}

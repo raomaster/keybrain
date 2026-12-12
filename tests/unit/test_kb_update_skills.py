@@ -10,10 +10,14 @@ def run(home, *args):
     env = os.environ.copy()
     env["KB_VAULT"] = str(REPO_ROOT)  # setup/ from this checkout is the source
     env["KB_SKILLS_HOME"] = str(home)
-    return subprocess.run(
-        ["bash", str(REPO_ROOT / "bin/kb-update-skills"), *args],
-        capture_output=True, text=True, env=env,
-    )
+    try:
+        return subprocess.run(
+            ["bash", str(REPO_ROOT / "bin/kb-update-skills"), *args],
+            capture_output=True, text=True, env=env,
+        )
+    finally:
+        # The refresh records the version it ran for; keep the checkout clean.
+        (REPO_ROOT / "logs" / "skills-version").unlink(missing_ok=True)
 
 
 def install_old(path, text="old KeyBrain skill, uses kb-search-semantic"):

@@ -84,6 +84,13 @@ SAFE_PROCESS_PROMPT="Process the files in inbox/ following the instructions in C
 # Ensure log dir exists
 mkdir -p "$VAULT/logs"
 
+# After an update, refresh the agents' skills once for the new version, also
+# when an older `kb update` did the update and nobody has run `kb` since.
+if [ -f "$VAULT/bin/kb-update-skills" ]; then
+  KB_VAULT="$VAULT" bash "$VAULT/bin/kb-update-skills" --if-needed >> "$LOG" 2>&1 \
+    || log "WARNING: could not refresh agent skills; run 'kb update-skills' to retry."
+fi
+
 case "$KB_PROCESS_PROFILE" in
   full|safe) ;;
   *)

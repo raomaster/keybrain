@@ -123,6 +123,19 @@ unique_name() {
   printf '%s' "$stem-$n$ext"
 }
 
+# After an update, refresh the agents' skills once for the new version, even
+# when an older `kb update` did the update. Messages go to stderr, so the
+# normal output of each command stays clean.
+case "${1:-}" in
+  update|update-skills|doctor|"") ;;
+  *)
+    if [ "$VAULT_SOURCE" != "none found" ] && [ -f "$VAULT/bin/kb-update-skills" ]; then
+      bash "$VAULT/bin/kb-update-skills" --if-needed >&2 \
+        || echo "kb: could not refresh agent skills; run 'kb update-skills' to retry." >&2
+    fi
+    ;;
+esac
+
 case "${1:-}" in
   add)
     require_vault

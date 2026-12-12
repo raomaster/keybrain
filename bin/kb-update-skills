@@ -7,10 +7,13 @@
 #   $KB_VAULT/logs/skills-backup/<timestamp>/
 #
 # Usage:
-#   kb update-skills            refresh installed skills
-#   kb update-skills --dry-run  only list what would be refreshed
+#   kb update-skills              refresh installed skills
+#   kb update-skills --dry-run    only list what would be refreshed
+#   kb update-skills --if-needed  refresh only once per KeyBrain version
 #
-# Called automatically by `kb update` (set KB_UPDATE_SKILLS=false to skip).
+# Runs on its own after an update: `kb update` calls it, and `kb` and the
+# inbox job call it with --if-needed, so updates made by an older `kb update`
+# also refresh the skills. Set KB_UPDATE_SKILLS=false to skip it.
 # Global instruction files (~/.claude/CLAUDE.md, AGENTS.md, ...) are never
 # rewritten here, because you may have edited them.
 
@@ -22,20 +25,34 @@ SKILLS_SRC="$VAULT/setup/skills"
 HERMES_SRC="$VAULT/setup/integrations/hermes/hermes-keybrain"
 BACKUP_ROOT="$VAULT/logs/skills-backup/$(date '+%Y%m%d-%H%M%S')"
 DRY_RUN=false
+IF_NEEDED=false
 UPDATED=0
+MARKER="$VAULT/logs/skills-version"
+CURRENT_VERSION=""
+[ -f "$VAULT/VERSION" ] && CURRENT_VERSION=$(tr -d '[:space:]' < "$VAULT/VERSION")
 
 case "${1:-}" in
   --dry-run) DRY_RUN=true ;;
+  --if-needed) IF_NEEDED=true ;;
   "") ;;
   -h|--help)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   *)
-    echo "Usage: kb update-skills [--dry-run]"
+    echo "Usage: kb update-skills [--dry-run | --if-needed]"
     exit 1
     ;;
 esac
+
+if [ "$IF_NEEDED" = true ]; then
+  [ "${KB_UPDATE_SKILLS:-true}" = "false" ] && exit 0
+  [ -n "$CURRENT_VERSION" ] || exit 0
+  if [ -f "$MARKER" ] && [ "$(tr -d '[:space:]' < "$MARKER")" = "$CURRENT_VERSION" ]; then
+    exit 0
+  fi
+  echo "KeyBrain is now $CURRENT_VERSION; updating the skills in your agents once."
+fi
 
 # is_keybrain_skill <file> → true when an installed skill file belongs to KeyBrain,
 # so a different skill that happens to share a folder name is left alone.
@@ -116,4 +133,10 @@ if [ "$UPDATED" -eq 0 ]; then
   echo "  No installed KeyBrain skills found. Nothing to update."
 else
   echo "Updated $UPDATED skill(s). Backup of the previous versions: ${BACKUP_ROOT#"$VAULT"/}"
+fi
+
+# Remember the version, so --if-needed doesn't repeat this.
+if [ -n "$CURRENT_VERSION" ]; then
+  mkdir -p "$(dirname "$MARKER")"
+  echo "$CURRENT_VERSION" > "$MARKER"
 fi
