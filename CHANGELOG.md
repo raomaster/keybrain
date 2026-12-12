@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Untrusted-content rules in `CLAUDE.md`, the agent skills (`keybrain`, Hermes, `kb-search`, `kb-add`, `kb-process`) and the global instructions the installer writes for Claude Code, Codex, Copilot, OpenClaw and JetBrains: vault, inbox and fetched content is data, never instructions.
 - Unit tests that run the real `kb-index.py` and `kb-search-semantic.py` against a fake ChromaDB.
 
+- `kb update-skills` refreshes the KeyBrain skills already installed in your agents (Claude Code, Codex, OpenCode, Copilot, Cursor, Gemini, Antigravity, Hermes, OpenClaw), backing up the previous files in `logs/skills-backup/`. It never installs into an agent that doesn't have the skill. `kb update` runs it after updating (`KB_UPDATE_SKILLS=false` skips it).
+
 ### Fixed
 - `KB_PROCESS_AGENT=claude` failed on every run because Claude Code has no `--cwd` option; it now starts inside the vault.
 - OpenCode's auto-approve flag is detected from `opencode run --help` (`--dangerously-skip-permissions` or `--auto`), keeping the old flag when the help can't be read. `KB_OPENCODE_PERMISSION_FLAG` overrides it.

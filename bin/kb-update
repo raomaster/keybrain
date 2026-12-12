@@ -35,6 +35,7 @@ fi
 echo ""
 echo "Update available: $LOCAL_VERSION → $LATEST"
 echo "This will update: bin/, setup/, templates/, CLAUDE.md, README.md, INSTALL-PROMPT.md"
+echo "                  and the KeyBrain skills already installed in your agents"
 echo "This will NOT touch: raw/, wiki/, decisions/, inbox/, conversations/"
 echo ""
 read -r -p "Update now? [y/N]: " CONFIRM
@@ -61,5 +62,14 @@ done
 
 # Update VERSION
 echo "${LATEST#v}" > "$VAULT/VERSION"
+
+# Refresh the skills already installed in your agents (they live outside the
+# vault, so copying setup/ alone doesn't reach them). KB_UPDATE_SKILLS=false skips it.
+if [ "${KB_UPDATE_SKILLS:-true}" != "false" ] && [ -f "$VAULT/bin/kb-update-skills" ]; then
+  echo ""
+  if ! bash "$VAULT/bin/kb-update-skills"; then
+    echo "Warning: could not refresh agent skills. Run 'kb update-skills' to retry."
+  fi
+fi
 
 echo "Updated to $LATEST. Restart your terminal for PATH changes to take effect."

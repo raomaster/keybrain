@@ -588,7 +588,7 @@ step "Execution permissions"
 chmod +x "$VAULT_DIR/bin/kb" "$VAULT_DIR/bin/process-inbox.sh"
 chmod +x "$VAULT_DIR/bin/kb-index" "$VAULT_DIR/bin/kb-search-semantic"
 chmod +x "$VAULT_DIR/bin/kb-import-chatgpt" "$VAULT_DIR/bin/kb-update" "$VAULT_DIR/bin/kb-cron" "$VAULT_DIR/bin/kb-doctor"
-chmod +x "$VAULT_DIR/bin/kb-dream"
+chmod +x "$VAULT_DIR/bin/kb-dream" "$VAULT_DIR/bin/kb-update-skills"
 log "Scripts are executable."
 
 # ── 9. PATH + KB_VAULT in shell ────────────────────────────

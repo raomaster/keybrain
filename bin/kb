@@ -8,6 +8,8 @@
 #   kb cron                → inspect/generate KeyBrain cron jobs
 #   kb doctor              → check installation health without changing files
 #   kb open                → opens vault in file manager
+#   kb update              → update KeyBrain framework from GitHub
+#   kb update-skills       → refresh the KeyBrain skills installed in your agents
 #
 # Configuration:
 #   KB_VAULT env var overrides default path ($HOME/Knowledge)
@@ -87,6 +89,11 @@ case "${1:-}" in
     "$VAULT/bin/kb-update"
     ;;
 
+  update-skills)
+    shift
+    bash "$VAULT/bin/kb-update-skills" "$@"
+    ;;
+
   *)
     if [ -z "${1:-}" ]; then
       echo "Usage:"
@@ -97,6 +104,7 @@ case "${1:-}" in
       echo "  kb cron status     → inspect process/dream cron jobs"
       echo "  kb doctor          → check installation health"
       echo "  kb update          → update KeyBrain framework"
+      echo "  kb update-skills   → refresh skills installed in your agents"
       echo "  kb open            → open vault in file manager"
       exit 1
     fi

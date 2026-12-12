@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# kb-update-skills — Refresh the KeyBrain skills that are already installed in
+# your agents with the versions shipped in this vault (setup/).
+#
+# Only updates skills that already exist: it never installs KeyBrain into an
+# agent you don't use. The previous files are backed up first in
+#   $KB_VAULT/logs/skills-backup/<timestamp>/
+#
+# Usage:
+#   kb update-skills            refresh installed skills
+#   kb update-skills --dry-run  only list what would be refreshed
+#
+# Called automatically by `kb update` (set KB_UPDATE_SKILLS=false to skip).
+# Global instruction files (~/.claude/CLAUDE.md, AGENTS.md, ...) are never
+# rewritten here, because you may have edited them.
+
+set -euo pipefail
+
+VAULT="${KB_VAULT:-$HOME/Knowledge}"
+HOME_DIR="${KB_SKILLS_HOME:-$HOME}"
+SKILLS_SRC="$VAULT/setup/skills"
+HERMES_SRC="$VAULT/setup/integrations/hermes/hermes-keybrain"
+BACKUP_ROOT="$VAULT/logs/skills-backup/$(date '+%Y%m%d-%H%M%S')"
+DRY_RUN=false
+UPDATED=0
+
+case "${1:-}" in
+  --dry-run) DRY_RUN=true ;;
+  "") ;;
+  -h|--help)
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  *)
+    echo "Usage: kb update-skills [--dry-run]"
+    exit 1
+    ;;
+esac
+
+# is_keybrain_skill <file> → true when an installed skill file belongs to KeyBrain,
+# so a different skill that happens to share a folder name is left alone.
+is_keybrain_skill() {
+  grep -qi "keybrain\|kb-search-semantic\|KB_VAULT" "$1" 2>/dev/null
+}
+
+# refresh <src_dir> <target_dir> <installed_skill_file> [rename_skill_md]
+refresh() {
+  local src="$1" target="$2" installed="$3" rename="${4:-false}"
+  [ -d "$src" ] || return 0
+  [ -f "$installed" ] || return 0
+  if ! is_keybrain_skill "$installed"; then
+    echo "  skip (not a KeyBrain skill): $target"
+    return 0
+  fi
+  if [ "$DRY_RUN" = true ]; then
+    echo "  would update: $target"
+    return 0
+  fi
+  local backup="$BACKUP_ROOT/${target#"$HOME_DIR"/}"
+  mkdir -p "$backup"
+  cp -R "$target/." "$backup/"
+  cp -R "$src/." "$target/"
+  if [ "$rename" = true ] && [ -f "$target/skill.md" ]; then
+    mv -f "$target/skill.md" "$target/SKILL.md"
+  fi
+  echo "  updated: $target"
+  UPDATED=$((UPDATED + 1))
+}
+
+if [ ! -d "$SKILLS_SRC" ]; then
+  echo "Skills source not found: $SKILLS_SRC"
+  exit 1
+fi
+
+echo "Refreshing installed KeyBrain skills..."
+
+# Universal skill, installed by npx skills or by the manual fallback.
+for parent in \
+  .claude/skills .codex/skills .agents/skills .config/opencode/skills \
+  .copilot/skills .cursor/skills .gemini/skills \
+  .gemini/antigravity/skills .gemini/antigravity-cli/skills; do
+  target="$HOME_DIR/$parent/keybrain"
+  refresh "$SKILLS_SRC/keybrain" "$target" "$target/SKILL.md"
+done
+
+# Hermes.
+target="$HOME_DIR/.hermes/skills/keybrain/hermes-keybrain"
+if [ -f "$HERMES_SRC/SKILL.md" ] && [ -f "$target/SKILL.md" ]; then
+  if ! is_keybrain_skill "$target/SKILL.md"; then
+    echo "  skip (not a KeyBrain skill): $target"
+  elif [ "$DRY_RUN" = true ]; then
+    echo "  would update: $target"
+  else
+    backup="$BACKUP_ROOT/${target#"$HOME_DIR"/}"
+    mkdir -p "$backup"
+    cp -R "$target/." "$backup/"
+    cp "$HERMES_SRC/SKILL.md" "$target/SKILL.md"
+    echo "  updated: $target"
+    UPDATED=$((UPDATED + 1))
+  fi
+fi
+
+# OpenClaw keeps one folder per kb-* skill, with SKILL.md instead of skill.md.
+for skill_dir in "$SKILLS_SRC"/kb-*/; do
+  [ -d "$skill_dir" ] || continue
+  name="$(basename "$skill_dir")"
+  target="$HOME_DIR/.openclaw/workspace/skills/$name"
+  refresh "$skill_dir" "$target" "$target/SKILL.md" true
+done
+
+if [ "$DRY_RUN" = true ]; then
+  exit 0
+fi
+
+if [ "$UPDATED" -eq 0 ]; then
+  echo "  No installed KeyBrain skills found. Nothing to update."
+else
+  echo "Updated $UPDATED skill(s). Backup of the previous versions: ${BACKUP_ROOT#"$VAULT"/}"
+fi
