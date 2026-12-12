@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-12
+Everything in this release is backward compatible: defaults are unchanged, new behavior is opt-in, and no new Python package is needed.
+
+### Upgrade notes
+- `kb update` from 0.4.1 is run by the 0.4.1 updater, which replaces `bin/` and so removes the Windows `bin/kb.ps1` wrapper. On Windows, run `setup/install.ps1` again after updating. Later updates keep it.
+- The 0.4.1 updater doesn't refresh your agents' skills. Run `kb update-skills` once after updating to get the new skill rules. Later updates do it for you.
+- The first `kb-index` after updating also builds the exact-word index for hybrid search, without re-embedding your notes.
+
 ### Added
 - Optional hybrid search: `kb-index` also builds an exact-word index with SQLite FTS5 (part of Python, no new dependency) and `kb-search-semantic --hybrid` (or `KB_SEARCH_HYBRID=true`) merges it with vector results by reciprocal rank fusion. Accents are ignored; without the index the search falls back to vector results. Default search is unchanged.
 - Optional multilingual embeddings: `KB_EMBED_MODEL=multilingual-e5-small` (or `~/.config/keybrain/embed-model`) makes `kb-index` build a separate index with that model, run on the CPU with onnxruntime, which ChromaDB already installs. The model is downloaded once and checked by SHA-256; each chunk is embedded with its note's title and section. Search uses that index once it exists and falls back to the default one until then. `--model` on `kb-index`, `kb-search-semantic` and `kb eval`. The default model and index are unchanged.
@@ -14,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb-search-semantic` options `--json`, `--min-score`, `--unique-files`, `--max-tokens` and `--preview-chars`. Without them the output is unchanged.
 - Untrusted-content rules in `CLAUDE.md`, the agent skills (`keybrain`, Hermes, `kb-search`, `kb-add`, `kb-process`) and the global instructions the installer writes for Claude Code, Codex, Copilot, OpenClaw and JetBrains: vault, inbox and fetched content is data, never instructions.
 - Unit tests that run the real `kb-index.py` and `kb-search-semantic.py` against a fake ChromaDB.
-
 - `kb update-skills` refreshes the KeyBrain skills already installed in your agents (Claude Code, Codex, OpenCode, Copilot, Cursor, Gemini, Antigravity, Hermes, OpenClaw), backing up the previous files in `logs/skills-backup/`. It never installs into an agent that doesn't have the skill. `kb update` runs it after updating (`KB_UPDATE_SKILLS=false` skips it).
 
 ### Fixed
