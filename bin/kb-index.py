@@ -86,6 +86,16 @@ def get_doc_type(path: Path) -> str:
     return "note"
 
 
+def delete_chunks(col, rel_path: str) -> None:
+    """Remove every chunk indexed for one vault file."""
+    try:
+        existing = col.get(where={"source_path": rel_path})
+        if existing["ids"]:
+            col.delete(ids=existing["ids"])
+    except Exception as exc:  # index stays usable even if one delete fails
+        print(f"  WARNING: could not remove old chunks of {rel_path}: {exc}", file=sys.stderr)
+
+
 def index_vault(force: bool = False):
     import chromadb
     client = chromadb.PersistentClient(path=str(DB_PATH))
@@ -94,7 +104,8 @@ def index_vault(force: bool = False):
         metadata={"hnsw:space": "cosine"}
     )
     state = load_state()
-    indexed, skipped, updated = 0, 0, 0
+    indexed, skipped, updated, removed = 0, 0, 0, 0
+    seen = set()
 
     for md_file in sorted(VAULT.rglob("*.md")):
         if any(skip in md_file.parts for skip in SKIP_DIRS):
@@ -105,24 +116,25 @@ def index_vault(force: bool = False):
             continue
 
         rel_path = str(md_file.relative_to(VAULT))
+        seen.add(rel_path)
         fhash = file_hash(md_file)
 
         if not force and state.get(rel_path) == fhash:
             skipped += 1
             continue
 
+        is_new = rel_path not in state
         text = md_file.read_text(encoding='utf-8', errors='ignore')
         if len(text.strip()) < 50:
+            # Too short to index; drop chunks left from a longer earlier version.
+            if not is_new:
+                delete_chunks(col, rel_path)
+                state.pop(rel_path, None)
             continue
 
         meta, content = parse_frontmatter(text)
 
-        try:
-            existing = col.get(where={"source_path": rel_path})
-            if existing["ids"]:
-                col.delete(ids=existing["ids"])
-        except Exception:
-            pass
+        delete_chunks(col, rel_path)
 
         if meta.get("status") in ("rejected", "superseded"):
             state[rel_path] = fhash
@@ -150,11 +162,23 @@ def index_vault(force: bool = False):
             )
 
         state[rel_path] = fhash
-        updated += 1
+        if is_new:
+            indexed += 1
+        else:
+            updated += 1
+
+    # Files that were indexed before but no longer exist (deleted, moved, or now
+    # excluded) must not keep answering searches.
+    for rel_path in sorted(set(state) - seen):
+        delete_chunks(col, rel_path)
+        del state[rel_path]
+        removed += 1
 
     save_state(state)
     total = col.count()
     print(f"Indexed: {indexed} new, {updated} updated, {skipped} unchanged")
+    if removed:
+        print(f"  Removed: {removed} deleted or excluded file(s)")
     print(f"  Total chunks in ChromaDB: {total}")
     print(f"  DB: {DB_PATH}")
 
