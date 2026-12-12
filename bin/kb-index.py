@@ -13,6 +13,12 @@ import hashlib
 import argparse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import kb_keyword
+except ImportError:  # keyword index is optional
+    kb_keyword = None
+
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
 DB_PATH = Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb")))
 STATE_FILE = DB_PATH / "index_state.json"
@@ -106,6 +112,8 @@ def index_vault(force: bool = False):
     state = load_state()
     indexed, skipped, updated, removed = 0, 0, 0, 0
     seen = set()
+    # Exact-word index for hybrid search (no extra dependency; None if FTS5 is missing).
+    kw = kb_keyword.connect(DB_PATH, create=True) if kb_keyword else None
 
     for md_file in sorted(VAULT.rglob("*.md")):
         if any(skip in md_file.parts for skip in SKIP_DIRS):
@@ -119,29 +127,47 @@ def index_vault(force: bool = False):
         seen.add(rel_path)
         fhash = file_hash(md_file)
 
-        if not force and state.get(rel_path) == fhash:
+        need_vec = force or state.get(rel_path) != fhash
+        need_kw = kw is not None and (force or kb_keyword.known_hash(kw, rel_path) != fhash)
+
+        if not need_vec:
             skipped += 1
+        if not need_vec and not need_kw:
             continue
 
         is_new = rel_path not in state
         text = md_file.read_text(encoding='utf-8', errors='ignore')
         if len(text.strip()) < 50:
             # Too short to index; drop chunks left from a longer earlier version.
-            if not is_new:
+            if need_vec and not is_new:
                 delete_chunks(col, rel_path)
                 state.pop(rel_path, None)
+            if need_kw:
+                kb_keyword.mark_skipped(kw, rel_path, fhash)
             continue
 
         meta, content = parse_frontmatter(text)
 
-        delete_chunks(col, rel_path)
-
         if meta.get("status") in ("rejected", "superseded"):
-            state[rel_path] = fhash
+            if need_vec:
+                delete_chunks(col, rel_path)
+                state[rel_path] = fhash
+            if need_kw:
+                kb_keyword.mark_skipped(kw, rel_path, fhash)
             continue
 
         doc_type = get_doc_type(md_file)
         chunks = chunk_text(content)
+        title = meta.get("title", md_file.stem)
+
+        if need_kw:
+            kb_keyword.put_file(kw, rel_path, fhash, str(title), doc_type,
+                                [(i, c) for i, c in enumerate(chunks) if c.strip()])
+
+        if not need_vec:
+            continue
+
+        delete_chunks(col, rel_path)
 
         for i, chunk in enumerate(chunks):
             if not chunk.strip():
@@ -153,7 +179,7 @@ def index_vault(force: bool = False):
                 metadatas=[{
                     "source_path": rel_path,
                     "type": doc_type,
-                    "title": meta.get("title", md_file.stem),
+                    "title": title,
                     "date": meta.get("date", ""),
                     "tags": str(meta.get("tags", "")),
                     "chunk": i,
@@ -173,6 +199,12 @@ def index_vault(force: bool = False):
         delete_chunks(col, rel_path)
         del state[rel_path]
         removed += 1
+
+    if kw is not None:
+        for rel_path in sorted(kb_keyword.known_paths(kw) - seen):
+            kb_keyword.remove_file(kw, rel_path)
+        kw.commit()
+        kw.close()
 
     save_state(state)
     total = col.count()

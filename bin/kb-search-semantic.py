@@ -3,7 +3,7 @@
 kb-search-semantic — Semantic search over the vault using ChromaDB.
 Usage: kb-search-semantic "query" [--results N] [--type article|decision|course|...]
                           [--json] [--min-score 0-100] [--unique-files]
-                          [--max-tokens N] [--preview-chars N]
+                          [--max-tokens N] [--preview-chars N] [--hybrid]
 Returns the most relevant chunks ready for an agent to read. Without the new
 options the output is the same as in earlier versions.
 """
@@ -13,6 +13,12 @@ import os
 import argparse
 import json
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import kb_keyword
+except ImportError:  # keyword index is optional
+    kb_keyword = None
 
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
 DB_PATH = Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb")))
@@ -56,6 +62,58 @@ def fetch(col, query: str, n_results: int, doc_type: str = None,
     return hits
 
 
+RRF_K = 60  # standard constant for reciprocal rank fusion
+
+
+def fuse(vector_hits: list, keyword_hits: list, n_results: int,
+         unique_files: bool = False) -> list:
+    """Merge vector and exact-word results by reciprocal rank fusion."""
+    merged = {}
+    for source, hits in (("vector", vector_hits), ("keyword", keyword_hits)):
+        for rank, hit in enumerate(hits):
+            key = (hit["path"], hit["chunk"])
+            entry = merged.get(key)
+            if entry is None:
+                entry = dict(hit, score=0.0, match=source)
+                entry.setdefault("relevance", None)
+                entry.pop("bm25", None)
+                merged[key] = entry
+            elif entry["match"] != source:
+                entry["match"] = "both"
+            entry["score"] += 1.0 / (RRF_K + rank + 1)
+    ranked = sorted(merged.values(), key=lambda h: h["score"], reverse=True)
+    out, seen_paths = [], set()
+    for hit in ranked:
+        if unique_files and hit["path"] in seen_paths:
+            continue
+        seen_paths.add(hit["path"])
+        hit["score"] = round(hit["score"], 5)
+        out.append(hit)
+        if len(out) >= n_results:
+            break
+    return out
+
+
+def find(col, query: str, n_results: int, doc_type: str = None,
+         min_score: float = None, unique_files: bool = False,
+         hybrid: bool = False) -> tuple:
+    """Run one search and return (hits, mode); mode is "vector" or "hybrid"."""
+    if not hybrid:
+        return fetch(col, query, n_results, doc_type, min_score, unique_files), "vector"
+    kw = kb_keyword.connect(DB_PATH) if kb_keyword else None
+    if kw is None:
+        print("Note: exact-word index not found; run kb-index to build it. "
+              "Showing vector results only.", file=sys.stderr)
+        return fetch(col, query, n_results, doc_type, min_score, unique_files), "vector"
+    try:
+        pool = max(n_results * 4, 20)
+        vector_hits = fetch(col, query, pool, doc_type, min_score, False)
+        keyword_hits = kb_keyword.search(kw, query, pool, doc_type)
+    finally:
+        kw.close()
+    return fuse(vector_hits, keyword_hits, n_results, unique_files), "hybrid"
+
+
 def apply_budget(hits: list, preview_chars: int, max_tokens: int = None) -> list:
     """Cut each text to preview_chars, then stop once max_tokens (~4 chars each) is spent."""
     budget = max_tokens * 4 if max_tokens else None
@@ -85,7 +143,11 @@ def print_text(query: str, hits: list, total: int) -> None:
         seen_paths.add(hit["path"])
 
         print(f"{'─' * 60}")
-        print(f"  {hit['title']}{chunk_label}  [{hit['type']}]  {hit['relevance']}% relevant")
+        if hit.get("relevance") is None:
+            score_label = "exact-word match"
+        else:
+            score_label = f"{hit['relevance']}% relevant"
+        print(f"  {hit['title']}{chunk_label}  [{hit['type']}]  {score_label}")
         print(f"   {hit['path']}")
         print()
         print(hit["text"])
@@ -102,7 +164,8 @@ def emit_json(payload: dict) -> None:
 
 def search(query: str, n_results: int = 6, doc_type: str = None,
            as_json: bool = False, min_score: float = None, unique_files: bool = False,
-           max_tokens: int = None, preview_chars: int = 600) -> None:
+           max_tokens: int = None, preview_chars: int = 600,
+           hybrid: bool = False) -> None:
     import chromadb
     if not DB_PATH.exists():
         if as_json:
@@ -122,11 +185,14 @@ def search(query: str, n_results: int = 6, doc_type: str = None,
             print("Index is empty. Run: kb-index")
         sys.exit(0)
 
-    hits = fetch(col, query, n_results, doc_type, min_score, unique_files)
+    hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid)
     hits = apply_budget(hits, preview_chars, max_tokens)
 
     if as_json:
-        emit_json({"query": query, "results": hits, "total_indexed": total})
+        payload = {"query": query, "results": hits, "total_indexed": total}
+        if hybrid:
+            payload["mode"] = mode
+        emit_json(payload)
         return
 
     if not hits:
@@ -150,6 +216,10 @@ if __name__ == "__main__":
                         help="Approximate token budget for all result text together")
     parser.add_argument("--preview-chars", type=int, default=600,
                         help="Maximum characters shown per result (default: 600)")
+    parser.add_argument("--hybrid", action="store_true",
+                        default=os.environ.get("KB_SEARCH_HYBRID", "").lower() in ("1", "true", "yes"),
+                        help="Combine meaning-based results with exact-word matches "
+                             "(also on with KB_SEARCH_HYBRID=true)")
     args = parser.parse_args()
 
     search(
@@ -161,4 +231,5 @@ if __name__ == "__main__":
         unique_files=args.unique_files,
         max_tokens=args.max_tokens,
         preview_chars=args.preview_chars,
+        hybrid=args.hybrid,
     )
