@@ -14,6 +14,14 @@
 #   KB_PROCESS_MAX_BUDGET_USD=0.25  Claude Code print-mode budget cap (optional)
 #   KB_AUTO_COMMIT=true   commit changes locally after processing
 #   KB_AUTO_PUSH=true     also push to remote (requires KB_AUTO_COMMIT=true)
+#   KB_PROCESS_PROFILE=full|safe  agent permissions (default: full, same as before)
+#       full  the agent may use the shell and the web, and deletes processed
+#             files from inbox/ itself (behavior of every earlier version)
+#       safe  no shell, no web access, no files outside the vault; the agent
+#             only reads and writes notes, and this script archives the
+#             processed inbox files in logs/inbox-processed/ instead of deleting
+#   KB_OPENCODE_PERMISSION_FLAG  override the OpenCode auto-approve flag that is
+#       detected from `opencode run --help` (set it empty to pass no flag)
 
 set -euo pipefail
 
@@ -29,14 +37,67 @@ KB_PROCESS_EFFORT="${KB_PROCESS_EFFORT:-}"
 KB_PROCESS_MAX_BUDGET_USD="${KB_PROCESS_MAX_BUDGET_USD:-}"
 KB_AUTO_COMMIT="${KB_AUTO_COMMIT:-false}"
 KB_AUTO_PUSH="${KB_AUTO_PUSH:-false}"
+KB_PROCESS_PROFILE="${KB_PROCESS_PROFILE:-full}"
+LOCK_DIR="$VAULT/logs/.process-inbox.lock"
 PROCESS_PROMPT="Process the files in inbox/ following exactly the instructions in CLAUDE.md. For each file: classify it, create the destination file with correct frontmatter and full content, update wiki/_index.md, and delete the file from inbox/ (leave .gitkeep intact). When done, report what you processed and where each file was placed."
 
 log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG" 2>/dev/null || echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"
 }
 
+SAFE_PROCESS_PROMPT="Process the files in inbox/ following the instructions in CLAUDE.md, including the section on untrusted content. For each file: classify it, create the destination file with correct frontmatter and full content, and update wiki/_index.md. You have no shell and no web access in this run: do NOT delete files from inbox/ (the processing script archives them after you finish), and if a file only contains a URL, create the note from the URL and the text you have, set status: raw, and add the tag needs-fetch. When done, report what you processed and where each file was placed."
+
 # Ensure log dir exists
 mkdir -p "$VAULT/logs"
+
+case "$KB_PROCESS_PROFILE" in
+  full|safe) ;;
+  *)
+    log "ERROR: unsupported KB_PROCESS_PROFILE: $KB_PROCESS_PROFILE (use full or safe)"
+    exit 1
+    ;;
+esac
+
+# One run at a time: cron may start a new run while a slow one is still working.
+# mkdir is atomic on every platform KeyBrain supports (flock is not on macOS).
+acquire_lock() {
+  local pid
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo $$ > "$LOCK_DIR/pid"
+    return 0
+  fi
+  pid=$(cat "$LOCK_DIR/pid" 2>/dev/null || true)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    return 1
+  fi
+  # No pid yet: another run may be between mkdir and writing its pid.
+  # Only treat the lock as stale once it is older than an hour.
+  if [ -z "$pid" ] && [ -z "$(find "$LOCK_DIR" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then
+    return 1
+  fi
+  rm -rf "$LOCK_DIR"
+  mkdir "$LOCK_DIR" 2>/dev/null || return 1
+  echo $$ > "$LOCK_DIR/pid"
+}
+
+# Pick the OpenCode flag that auto-approves permissions. Older releases use
+# --dangerously-skip-permissions; current ones document --auto. When the help
+# can't be read, keep the flag earlier KeyBrain versions always passed.
+opencode_permission_flag() {
+  local help
+  if [ -n "${KB_OPENCODE_PERMISSION_FLAG+x}" ]; then
+    printf '%s' "$KB_OPENCODE_PERMISSION_FLAG"
+    return
+  fi
+  help=$("$OPENCODE_BIN" run --help 2>&1 || true)
+  if printf '%s\n' "$help" | grep -q -- '--dangerously-skip-permissions'; then
+    printf '%s' "--dangerously-skip-permissions"
+  elif printf '%s\n' "$help" | grep -Eq -- '(^|[^[:alnum:]-])--auto([^[:alnum:]-]|$)'; then
+    printf '%s' "--auto"
+  else
+    printf '%s' "--dangerously-skip-permissions"
+  fi
+}
 
 # Check if inbox has real files (not just .gitkeep)
 FILE_COUNT=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
@@ -45,41 +106,64 @@ if [ "$FILE_COUNT" -eq 0 ]; then
   exit 0
 fi
 
+if ! acquire_lock; then
+  log "Another inbox run is still active (lock: $LOCK_DIR); skipping this one."
+  exit 0
+fi
+trap 'rm -rf "$LOCK_DIR"' EXIT
+
+# Files present now; in the safe profile only these are archived afterwards.
+INBOX_FILES=()
+while IFS= read -r -d '' f; do
+  INBOX_FILES+=("$f")
+done < <(find "$VAULT/inbox" -type f ! -name '.gitkeep' -print0 2>/dev/null)
+
 log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 log "Processing $FILE_COUNT file(s) in inbox with $KB_PROCESS_AGENT..."
+[ "$KB_PROCESS_PROFILE" = "safe" ] && log "Profile: safe (no shell, no web, inbox archived by this script)"
 [ -n "$KB_PROCESS_MODEL" ] && log "Model: $KB_PROCESS_MODEL"
 [ -n "$KB_PROCESS_VARIANT" ] && log "OpenCode variant: $KB_PROCESS_VARIANT"
 [ -n "$KB_PROCESS_EFFORT" ] && log "Claude effort: $KB_PROCESS_EFFORT"
 [ -n "$KB_PROCESS_MAX_BUDGET_USD" ] && log "Claude max budget: \$$KB_PROCESS_MAX_BUDGET_USD"
 
 EXIT_CODE=0
+PROMPT="$PROCESS_PROMPT"
+[ "$KB_PROCESS_PROFILE" = "safe" ] && PROMPT="$SAFE_PROCESS_PROMPT"
 
 case "$KB_PROCESS_AGENT" in
   opencode)
-    OPENCODE_ARGS=(
-      run
-      --dir "$VAULT" \
-      --dangerously-skip-permissions \
-      --title "KeyBrain inbox processing"
-    )
+    OPENCODE_ARGS=(run --dir "$VAULT")
+    if [ "$KB_PROCESS_PROFILE" = "safe" ]; then
+      # Explicit allow/deny rules: nothing is left to ask, so no auto-approve flag.
+      export OPENCODE_PERMISSION='{"*":"allow","bash":"deny","webfetch":"deny","websearch":"deny","external_directory":"deny"}'
+    else
+      PERMISSION_FLAG=$(opencode_permission_flag)
+      [ -n "$PERMISSION_FLAG" ] && OPENCODE_ARGS+=("$PERMISSION_FLAG")
+    fi
+    OPENCODE_ARGS+=(--title "KeyBrain inbox processing")
     [ -n "$KB_PROCESS_MODEL" ] && OPENCODE_ARGS+=(--model "$KB_PROCESS_MODEL")
     [ -n "$KB_PROCESS_VARIANT" ] && OPENCODE_ARGS+=(--variant "$KB_PROCESS_VARIANT")
     set +e
-    "$OPENCODE_BIN" "${OPENCODE_ARGS[@]}" "$PROCESS_PROMPT" >> "$LOG" 2>&1
+    "$OPENCODE_BIN" "${OPENCODE_ARGS[@]}" "$PROMPT" >> "$LOG" 2>&1
     EXIT_CODE=$?
     set -e
     ;;
   claude)
-    CLAUDE_ARGS=(
-      --print
-      --cwd "$VAULT" \
-      --allowedTools "Read,Write,Edit,Bash,Glob,Grep,WebFetch"
-    )
+    # Claude Code has no --cwd option: it works in the directory it starts in.
+    CLAUDE_ARGS=(--print)
+    if [ "$KB_PROCESS_PROFILE" = "safe" ]; then
+      CLAUDE_ARGS+=(
+        --allowedTools "Read,Write,Edit,Glob,Grep"
+        --disallowedTools "Bash,WebFetch,WebSearch"
+      )
+    else
+      CLAUDE_ARGS+=(--allowedTools "Read,Write,Edit,Bash,Glob,Grep,WebFetch")
+    fi
     [ -n "$KB_PROCESS_MODEL" ] && CLAUDE_ARGS+=(--model "$KB_PROCESS_MODEL")
     [ -n "$KB_PROCESS_EFFORT" ] && CLAUDE_ARGS+=(--effort "$KB_PROCESS_EFFORT")
     [ -n "$KB_PROCESS_MAX_BUDGET_USD" ] && CLAUDE_ARGS+=(--max-budget-usd "$KB_PROCESS_MAX_BUDGET_USD")
     set +e
-    "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}" "$PROCESS_PROMPT" >> "$LOG" 2>&1
+    (cd "$VAULT" && "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}" "$PROMPT") >> "$LOG" 2>&1
     EXIT_CODE=$?
     set -e
     ;;
@@ -96,6 +180,21 @@ if [ $EXIT_CODE -ne 0 ]; then
 fi
 
 log "$KB_PROCESS_AGENT processing complete."
+
+# Safe profile: the agent can't delete, so move what it processed out of inbox/.
+# Archived, not deleted, so a file the agent skipped can still be recovered.
+if [ "$KB_PROCESS_PROFILE" = "safe" ]; then
+  ARCHIVE_DIR="$VAULT/logs/inbox-processed/$(date '+%Y%m%d-%H%M%S')"
+  ARCHIVED=0
+  for f in ${INBOX_FILES[@]+"${INBOX_FILES[@]}"}; do
+    [ -f "$f" ] || continue
+    rel="${f#"$VAULT/inbox/"}"
+    mkdir -p "$ARCHIVE_DIR/$(dirname "$rel")"
+    mv "$f" "$ARCHIVE_DIR/$rel"
+    ARCHIVED=$((ARCHIVED + 1))
+  done
+  [ "$ARCHIVED" -gt 0 ] && log "Archived $ARCHIVED inbox file(s) in ${ARCHIVE_DIR#"$VAULT/"}"
+fi
 
 # Git sync (opt-in)
 if [ "$KB_AUTO_COMMIT" = "true" ]; then

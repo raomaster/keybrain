@@ -1,3 +1,4 @@
+import json
 import subprocess
 import os
 from pathlib import Path
@@ -221,3 +222,196 @@ def test_process_inbox_passes_model_to_claude(tmp_path):
     assert "low" in args
     assert "--max-budget-usd" in args
     assert "0.25" in args
+
+
+# ── Phase 0: agent flags, lock and safe profile ────────────────────────────
+
+def _vault_with_note(tmp_path):
+    vault = tmp_path / "Knowledge"
+    for d in ("inbox", "logs", "bin"):
+        (vault / d).mkdir(parents=True)
+    (vault / "inbox" / "note.md").write_text("test")
+    return vault
+
+
+def _fake_agent(tmp_path, name, help_text="", deletes=True):
+    """Fake agent CLI: records argv, cwd and OPENCODE_PERMISSION of the real run."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir(exist_ok=True)
+    log = tmp_path / f"{name}.log"
+    script = (
+        "#!/usr/bin/env bash\n"
+        "if [ \"$1\" = run ] && [ \"$2\" = --help ]; then\n"
+        f"  printf '%s\\n' '{help_text}'\n"
+        "  exit 0\n"
+        "fi\n"
+        f"printf '%s\\n' \"$@\" > {log}\n"
+        f"printf 'CWD=%s\\n' \"$PWD\" >> {log}\n"
+        f"printf 'PERM=%s\\n' \"${{OPENCODE_PERMISSION:-}}\" >> {log}\n"
+    )
+    if deletes:
+        script += "rm -f \"$KB_VAULT/inbox/note.md\"\n"
+    (fake_bin / name).write_text(script)
+    (fake_bin / name).chmod(0o755)
+    return fake_bin, log
+
+
+def _run_process(vault, fake_bin, tmp_path, **extra):
+    env = os.environ.copy()
+    env["KB_VAULT"] = str(vault)
+    env["KB_VENV"] = str(tmp_path / "no-venv")
+    env["PATH"] = f"{fake_bin}:{env['PATH']}"
+    env.pop("KB_PROCESS_PROFILE", None)
+    env.pop("KB_OPENCODE_PERMISSION_FLAG", None)
+    env.pop("OPENCODE_PERMISSION", None)
+    env.update(extra)
+    return subprocess.run(
+        ["bash", str(REPO_ROOT / "bin/process-inbox.sh")],
+        capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
+    )
+
+
+def test_claude_is_not_passed_cwd_and_runs_in_vault(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "claude")
+    result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_AGENT="claude")
+    assert result.returncode == 0, result.stderr
+    args = log.read_text().splitlines()
+    assert "--cwd" not in args
+    assert "--print" in args
+    assert "Read,Write,Edit,Bash,Glob,Grep,WebFetch" in args
+    assert f"CWD={vault}" in args
+
+
+def test_opencode_keeps_legacy_flag_when_help_lists_it(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode",
+                                help_text="--dangerously-skip-permissions  skip prompts")
+    result = _run_process(vault, fake_bin, tmp_path)
+    assert result.returncode == 0, result.stderr
+    args = log.read_text().splitlines()
+    assert args[:3] == ["run", "--dir", str(vault)]
+    assert "--dangerously-skip-permissions" in args
+    assert "--auto" not in args
+
+
+def test_opencode_uses_auto_when_only_auto_is_listed(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode",
+                                help_text="--auto  Auto-approve permissions that are not explicitly denied")
+    _run_process(vault, fake_bin, tmp_path)
+    args = log.read_text().splitlines()
+    assert "--auto" in args
+    assert "--dangerously-skip-permissions" not in args
+
+
+def test_opencode_falls_back_to_legacy_flag_when_help_is_unreadable(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode", help_text="")
+    _run_process(vault, fake_bin, tmp_path)
+    assert "--dangerously-skip-permissions" in log.read_text().splitlines()
+
+
+def test_opencode_permission_flag_override(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode", help_text="--auto")
+    _run_process(vault, fake_bin, tmp_path, KB_OPENCODE_PERMISSION_FLAG="")
+    args = log.read_text().splitlines()
+    assert "--auto" not in args and "--dangerously-skip-permissions" not in args
+
+
+def test_second_run_skips_while_lock_is_held(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode")
+    lock = vault / "logs" / ".process-inbox.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(str(os.getpid()))  # a live process holds it
+    result = _run_process(vault, fake_bin, tmp_path)
+    assert result.returncode == 0
+    assert not log.exists()
+    assert (vault / "inbox" / "note.md").exists()
+    assert "still active" in (vault / "logs" / "process.log").read_text()
+
+
+def test_stale_lock_is_replaced_and_released(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode")
+    lock = vault / "logs" / ".process-inbox.lock"
+    lock.mkdir()
+    (lock / "pid").write_text("999999")  # no such process
+    result = _run_process(vault, fake_bin, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert log.exists()
+    assert not lock.exists()
+
+
+def test_lock_released_when_agent_fails(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "opencode").write_text("#!/usr/bin/env bash\nexit 3\n")
+    (fake_bin / "opencode").chmod(0o755)
+    result = _run_process(vault, fake_bin, tmp_path)
+    assert result.returncode == 3
+    assert not (vault / "logs" / ".process-inbox.lock").exists()
+
+
+def test_unknown_profile_is_rejected(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode")
+    result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_PROFILE="yolo")
+    assert result.returncode == 1
+    assert not log.exists()
+
+
+def test_safe_profile_claude_has_no_shell_or_web(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "claude", deletes=False)
+    result = _run_process(vault, fake_bin, tmp_path,
+                          KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
+    assert result.returncode == 0, result.stderr
+    args = log.read_text().splitlines()
+    allowed = args[args.index("--allowedTools") + 1]
+    assert "Bash" not in allowed and "WebFetch" not in allowed
+    assert args[args.index("--disallowedTools") + 1] == "Bash,WebFetch,WebSearch"
+    assert any("do NOT delete files from inbox/" in a for a in args)
+
+
+def test_safe_profile_opencode_denies_shell_and_web(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode", help_text="--auto", deletes=False)
+    _run_process(vault, fake_bin, tmp_path, KB_PROCESS_PROFILE="safe")
+    text = log.read_text()
+    assert "--auto" not in text.splitlines()
+    assert "--dangerously-skip-permissions" not in text.splitlines()
+    perm = json.loads(text.split("PERM=", 1)[1].strip())
+    assert perm["bash"] == "deny" and perm["webfetch"] == "deny"
+    assert perm["external_directory"] == "deny"
+
+
+def test_safe_profile_archives_processed_inbox_files(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    (vault / "inbox" / ".gitkeep").write_text("")
+    (vault / "inbox" / "sub").mkdir()
+    (vault / "inbox" / "sub" / "clip.md").write_text("clip")
+    fake_bin, _ = _fake_agent(tmp_path, "claude", deletes=False)
+    result = _run_process(vault, fake_bin, tmp_path,
+                          KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (vault / "inbox").rglob("*") if p.is_file()) == [".gitkeep"]
+    archived = sorted(str(p.relative_to(vault / "logs" / "inbox-processed"))
+                      for p in (vault / "logs" / "inbox-processed").rglob("*") if p.is_file())
+    assert len(archived) == 2
+    assert archived[0].endswith("/note.md") and archived[1].endswith("/sub/clip.md")
+
+
+def test_safe_profile_keeps_inbox_when_agent_fails(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "claude").write_text("#!/usr/bin/env bash\nexit 2\n")
+    (fake_bin / "claude").chmod(0o755)
+    result = _run_process(vault, fake_bin, tmp_path,
+                          KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
+    assert result.returncode == 2
+    assert (vault / "inbox" / "note.md").exists()
