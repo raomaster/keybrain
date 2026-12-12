@@ -4,6 +4,7 @@ kb-search-semantic — Semantic search over the vault using ChromaDB.
 Usage: kb-search-semantic "query" [--results N] [--type article|decision|course|...]
                           [--json] [--min-score 0-100] [--unique-files]
                           [--max-tokens N] [--preview-chars N] [--hybrid]
+                          [--model NAME]
 Returns the most relevant chunks ready for an agent to read. Without the new
 options the output is the same as in earlier versions.
 """
@@ -19,23 +20,57 @@ try:
     import kb_keyword
 except ImportError:  # keyword index is optional
     kb_keyword = None
+try:
+    import kb_embed
+except ImportError:  # optional multilingual model
+    kb_embed = None
 
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
 DB_PATH = Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb")))
 
 
+def open_collection(client, model: str = None, quiet: bool = False) -> tuple:
+    """Return (collection, embedder, model used).
+
+    With a model selected but its index not built yet, fall back to the
+    default index and say so, so search keeps working.
+    """
+    if model and kb_embed is not None:
+        if kb_embed.is_downloaded(model):
+            col = client.get_or_create_collection(
+                kb_embed.collection_name(model), metadata={"hnsw:space": "cosine"},
+                embedding_function=None)
+            if col.count() > 0:
+                try:
+                    return col, kb_embed.Embedder(model), model
+                except kb_embed.EmbedError as exc:
+                    if not quiet:
+                        print(f"Note: {exc} Showing results from the default index.",
+                              file=sys.stderr)
+                    return client.get_or_create_collection("knowledge"), None, None
+        if not quiet:
+            print(f"Note: the {model} index is not built yet; run kb-index to build it. "
+                  "Showing results from the default index.", file=sys.stderr)
+    return client.get_or_create_collection("knowledge"), None, None
+
+
 def fetch(col, query: str, n_results: int, doc_type: str = None,
-          min_score: float = None, unique_files: bool = False) -> list:
+          min_score: float = None, unique_files: bool = False,
+          embedder=None) -> list:
     """Return up to n_results hits as dicts, best first."""
     where = {"type": doc_type} if doc_type else None
     total = col.count()
     # Ask for extra candidates when some will be dropped by the filters.
     n_query = n_results * 3 if (unique_files or min_score is not None) else n_results
+    if embedder is not None:
+        target = {"query_embeddings": [embedder.embed_query(query)]}
+    else:
+        target = {"query_texts": [query]}
     results = col.query(
-        query_texts=[query],
         n_results=min(n_query, total),
         where=where,
-        include=["documents", "metadatas", "distances"]
+        include=["documents", "metadatas", "distances"],
+        **target
     )
 
     hits, seen_paths = [], set()
@@ -96,18 +131,20 @@ def fuse(vector_hits: list, keyword_hits: list, n_results: int,
 
 def find(col, query: str, n_results: int, doc_type: str = None,
          min_score: float = None, unique_files: bool = False,
-         hybrid: bool = False) -> tuple:
+         hybrid: bool = False, embedder=None) -> tuple:
     """Run one search and return (hits, mode); mode is "vector" or "hybrid"."""
     if not hybrid:
-        return fetch(col, query, n_results, doc_type, min_score, unique_files), "vector"
+        return fetch(col, query, n_results, doc_type, min_score, unique_files,
+                     embedder), "vector"
     kw = kb_keyword.connect(DB_PATH) if kb_keyword else None
     if kw is None:
         print("Note: exact-word index not found; run kb-index to build it. "
               "Showing vector results only.", file=sys.stderr)
-        return fetch(col, query, n_results, doc_type, min_score, unique_files), "vector"
+        return fetch(col, query, n_results, doc_type, min_score, unique_files,
+                     embedder), "vector"
     try:
         pool = max(n_results * 4, 20)
-        vector_hits = fetch(col, query, pool, doc_type, min_score, False)
+        vector_hits = fetch(col, query, pool, doc_type, min_score, False, embedder)
         keyword_hits = kb_keyword.search(kw, query, pool, doc_type)
     finally:
         kw.close()
@@ -165,7 +202,7 @@ def emit_json(payload: dict) -> None:
 def search(query: str, n_results: int = 6, doc_type: str = None,
            as_json: bool = False, min_score: float = None, unique_files: bool = False,
            max_tokens: int = None, preview_chars: int = 600,
-           hybrid: bool = False) -> None:
+           hybrid: bool = False, model: str = None) -> None:
     import chromadb
     if not DB_PATH.exists():
         if as_json:
@@ -175,7 +212,7 @@ def search(query: str, n_results: int = 6, doc_type: str = None,
         sys.exit(1)
 
     client = chromadb.PersistentClient(path=str(DB_PATH))
-    col = client.get_or_create_collection("knowledge")
+    col, embedder, model_used = open_collection(client, model)
     total = col.count()
 
     if total == 0:
@@ -185,13 +222,16 @@ def search(query: str, n_results: int = 6, doc_type: str = None,
             print("Index is empty. Run: kb-index")
         sys.exit(0)
 
-    hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid)
+    hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid,
+                      embedder)
     hits = apply_budget(hits, preview_chars, max_tokens)
 
     if as_json:
         payload = {"query": query, "results": hits, "total_indexed": total}
         if hybrid:
             payload["mode"] = mode
+        if model:
+            payload["model"] = model_used or "default"
         emit_json(payload)
         return
 
@@ -220,7 +260,18 @@ if __name__ == "__main__":
                         default=os.environ.get("KB_SEARCH_HYBRID", "").lower() in ("1", "true", "yes"),
                         help="Combine meaning-based results with exact-word matches "
                              "(also on with KB_SEARCH_HYBRID=true)")
+    parser.add_argument("--model", default=None,
+                        help="Embedding model: default or multilingual-e5-small "
+                             "(also KB_EMBED_MODEL)")
     args = parser.parse_args()
+
+    selected = None
+    if kb_embed is not None:
+        try:
+            selected = kb_embed.configured_model(args.model)
+        except kb_embed.EmbedError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(2)
 
     search(
         query=" ".join(args.query),
@@ -232,4 +283,5 @@ if __name__ == "__main__":
         max_tokens=args.max_tokens,
         preview_chars=args.preview_chars,
         hybrid=args.hybrid,
+        model=selected,
     )

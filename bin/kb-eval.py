@@ -3,7 +3,7 @@
 kb-eval — Measure how well search finds the right notes, and how many tokens it costs.
 
 Usage: kb-eval [--questions FILE] [--results N] [--mode vector|hybrid|both]
-               [--max-tokens N] [--json]
+               [--max-tokens N] [--json] [--model NAME]
 
 The questions file (default: eval/questions.json in your vault) is a JSON list:
 
@@ -16,6 +16,10 @@ The questions file (default: eval/questions.json in your vault) is a JSON list:
 "expected" lists the vault files that hold the answer; a question counts as
 found when any of them appears in the results. Write 30 to 50 real questions
 and run kb-eval before and after any change to search.
+
+To compare embedding models, run it once per model, for example:
+  kb eval --model default
+  kb eval --model multilingual-e5-small
 """
 
 import argparse
@@ -51,14 +55,14 @@ def load_questions(path: Path) -> list:
 
 
 def evaluate(search_mod, col, questions: list, n_results: int, hybrid: bool,
-             max_tokens: int = None) -> dict:
+             max_tokens: int = None, embedder=None) -> dict:
     found_1 = found_k = 0
     rr_total = 0.0
     tokens_total = 0
     misses = []
     for item in questions:
         hits, mode = search_mod.find(col, item["question"], n_results, hybrid=hybrid,
-                                     unique_files=True)
+                                     unique_files=True, embedder=embedder)
         hits = search_mod.apply_budget(hits, 600, max_tokens)
         paths = [h["path"] for h in hits]
         tokens_total += sum(len(h["text"]) for h in hits) // 4
@@ -91,6 +95,9 @@ def main():
     parser.add_argument("--max-tokens", type=int, default=None,
                         help="Token budget per question, as agents would use it")
     parser.add_argument("--json", action="store_true", help="Print the report as JSON")
+    parser.add_argument("--model", default=None,
+                        help="Embedding model to test: default or multilingual-e5-small "
+                             "(also KB_EMBED_MODEL)")
     args = parser.parse_args()
 
     qpath = Path(args.questions)
@@ -105,21 +112,36 @@ def main():
         sys.exit(1)
 
     search_mod = load_search()
+    model = None
+    if search_mod.kb_embed is not None:
+        try:
+            model = search_mod.kb_embed.configured_model(args.model)
+        except search_mod.kb_embed.EmbedError as exc:
+            print(f"ERROR: {exc}")
+            sys.exit(2)
     import chromadb
     if not search_mod.DB_PATH.exists():
         print("ERROR: ChromaDB not initialized. Run first: kb-index")
         sys.exit(1)
-    col = chromadb.PersistentClient(path=str(search_mod.DB_PATH)).get_or_create_collection("knowledge")
+    client = chromadb.PersistentClient(path=str(search_mod.DB_PATH))
+    col, embedder, model_used = search_mod.open_collection(client, model)
 
     modes = ["vector", "hybrid"] if args.mode == "both" else [args.mode]
-    reports = [evaluate(search_mod, col, questions, args.results, m == "hybrid", args.max_tokens)
+    reports = [evaluate(search_mod, col, questions, args.results, m == "hybrid", args.max_tokens,
+                        embedder)
                for m in modes]
+    if model:
+        for r in reports:
+            r["model"] = model_used or "default"
 
     if args.json:
         print(json.dumps(reports, ensure_ascii=False, indent=2))
         return
 
-    print(f"Search evaluation: {len(questions)} question(s), top {args.results}\n")
+    header = f"Search evaluation: {len(questions)} question(s), top {args.results}"
+    if model:
+        header += f", model {model_used or 'default'}"
+    print(header + "\n")
     print(f"  {'mode':<8} {'1st':>6} {'top-k':>7} {'MRR':>6} {'tokens':>7}")
     for r in reports:
         print(f"  {r['mode']:<8} {r['found_first']:>5}% {r['found_top_k']:>6}% "

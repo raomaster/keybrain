@@ -161,6 +161,7 @@ Hermes and OpenClaw use dedicated integration paths because their skill and memo
 | `KB_PROCESS_EFFORT` | unset | Claude Code effort (`low`, `medium`, `high`, `xhigh`, `max`) |
 | `KB_PROCESS_MAX_BUDGET_USD` | unset | Claude Code print-mode spend cap |
 | `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
+| `KB_EMBED_MODEL` | `default` | `multilingual-e5-small` uses a multilingual model in its own index (see below); also read from `~/.config/keybrain/embed-model` |
 | `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `logs/inbox-processed/` instead of deleted |
 | `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |
 
@@ -197,6 +198,29 @@ kb-search-semantic "puerto 8443" --hybrid      # or export KB_SEARCH_HYBRID=true
 ```
 
 Accents are ignored in the exact-word part ("notificacion" finds "notificación"). If the exact-word index isn't there yet, the search says so and shows the usual results. Default search is unchanged.
+
+### Multilingual model (optional)
+
+ChromaDB's built-in model was trained on English. If your notes are in Spanish or mixed languages, you can switch to `multilingual-e5-small` (about 100 languages). It runs on the CPU with `onnxruntime`, which ChromaDB already installs, so it needs no Ollama, no GPU and nothing new to install:
+
+```bash
+echo multilingual-e5-small > ~/.config/keybrain/embed-model   # or export KB_EMBED_MODEL=multilingual-e5-small
+kb-index                                                      # first run downloads the model and builds its index
+```
+
+- The first `kb-index` downloads the model once (about 490 MB, to `~/.cache/keybrain/models/`) and checks each file's checksum. It's slower than the built-in model, so the first index takes longer.
+- The model gets its own index next to the old one. Your current index stays as it is, so going back is `KB_EMBED_MODEL=default` (or deleting the config file).
+- Until the new index is built, searches say so and keep using the old one.
+- Each chunk is indexed with its note's title and section heading in front, which helps short chunks.
+- Use the config file rather than only the environment variable, so the inbox job run by cron uses the same model.
+- Behind a proxy or without internet, `kb-index` prints the file addresses so you can download them yourself into the model folder.
+
+Compare both on your own questions before you switch for good:
+
+```bash
+kb eval --model default
+kb eval --model multilingual-e5-small
+```
 
 ### Measuring search quality
 
