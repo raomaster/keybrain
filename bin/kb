@@ -18,6 +18,24 @@ VAULT="${KB_VAULT:-$HOME/Knowledge}"
 INBOX="$VAULT/inbox"
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 
+# unique_name <dir> <name> → prints <name>, or <stem>-N<.ext> if <name> already
+# exists in <dir>. Never overwrites a file that is already waiting in inbox/.
+unique_name() {
+  local dir="$1" name="$2" stem ext n=1
+  if [ ! -e "$dir/$name" ]; then
+    printf '%s' "$name"
+    return
+  fi
+  case "$name" in
+    ?*.*) stem="${name%.*}"; ext=".${name##*.}" ;;
+    *)    stem="$name"; ext="" ;;
+  esac
+  while [ -e "$dir/$stem-$n$ext" ]; do
+    n=$((n + 1))
+  done
+  printf '%s' "$stem-$n$ext"
+}
+
 case "${1:-}" in
   add)
     if [ -z "${2:-}" ]; then
@@ -28,8 +46,10 @@ case "${1:-}" in
       echo "Error: file not found: $2"
       exit 1
     fi
-    cp "$2" "$INBOX/$(basename "$2")"
-    echo "Added: $(basename "$2") → inbox/"
+    mkdir -p "$INBOX"
+    NAME=$(unique_name "$INBOX" "$(basename "$2")")
+    cp "$2" "$INBOX/$NAME"
+    echo "Added: $NAME → inbox/"
     ;;
 
   process)
@@ -82,8 +102,9 @@ case "${1:-}" in
     fi
     CONTENT="$*"
     mkdir -p "$INBOX"
-    FILE="$INBOX/$TIMESTAMP.md"
+    NAME=$(unique_name "$INBOX" "$TIMESTAMP.md")
+    FILE="$INBOX/$NAME"
     echo "$CONTENT" > "$FILE"
-    echo "Saved to inbox: $TIMESTAMP.md"
+    echo "Saved to inbox: $NAME"
     ;;
 esac

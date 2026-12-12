@@ -92,3 +92,45 @@ def test_kb_cron_status_delegates_to_kb_cron(tmp_path):
     assert result.returncode == 0
     assert "KeyBrain cron status" in result.stdout
     assert "process-inbox: missing" in result.stdout
+
+
+def test_kb_add_never_overwrites_waiting_file(tmp_path):
+    vault = tmp_path / "Knowledge"
+    (vault / "inbox").mkdir(parents=True)
+    (vault / "inbox" / "article.md").write_text("first version")
+    source = tmp_path / "article.md"
+    source.write_text("second version")
+    result = run_kb(["add", str(source)], vault)
+    assert result.returncode == 0
+    assert (vault / "inbox" / "article.md").read_text() == "first version"
+    assert (vault / "inbox" / "article-1.md").read_text() == "second version"
+    assert "Added: article-1.md" in result.stdout
+    result = run_kb(["add", str(source)], vault)
+    assert (vault / "inbox" / "article-2.md").exists()
+
+
+def test_kb_add_file_without_extension(tmp_path):
+    vault = tmp_path / "Knowledge"
+    (vault / "inbox").mkdir(parents=True)
+    (vault / "inbox" / "notes").write_text("old")
+    source = tmp_path / "notes"
+    source.write_text("new")
+    run_kb(["add", str(source)], vault)
+    assert (vault / "inbox" / "notes-1").read_text() == "new"
+
+
+def test_kb_text_twice_in_same_second_keeps_both(tmp_path):
+    vault = tmp_path / "Knowledge"
+    (vault / "inbox").mkdir(parents=True)
+    # A file already holds the name of the current second: the new note must
+    # get another name instead of replacing it.
+    import datetime
+    for delta in range(0, 3):
+        stamp = (datetime.datetime.now() + datetime.timedelta(seconds=delta)).strftime("%Y%m%d-%H%M%S")
+        (vault / "inbox" / f"{stamp}.md").write_text("existing\n")
+    result = run_kb(["new note"], vault)
+    assert result.returncode == 0
+    name = result.stdout.strip().split(": ", 1)[1]
+    assert name.endswith("-1.md")
+    assert (vault / "inbox" / name).read_text() == "new note\n"
+    assert sorted(p.read_text() for p in (vault / "inbox").glob("*.md")).count("existing\n") == 3
