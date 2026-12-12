@@ -1,21 +1,96 @@
 #!/usr/bin/env bash
 # kb-update — Update KeyBrain framework files from GitHub
-# Never touches: raw/, wiki/, decisions/, inbox/, conversations/, VERSION
+# Never touches: raw/, wiki/, decisions/, inbox/, conversations/, memory/
+#
+# Usage:
+#   kb update              update to the latest release
+#   kb update --yes        same, without the confirmation question
+#   kb update --rollback   restore the framework files saved by the last update
+#
+# Before replacing anything, the current framework files and VERSION are
+# copied to logs/update-backup/<timestamp>/. Nothing is replaced, and VERSION
+# is not changed, unless the new release downloaded and unpacked correctly.
 
 set -euo pipefail
 
 VAULT="${KB_VAULT:-$HOME/Knowledge}"
 LOCAL_VERSION=$(cat "$VAULT/VERSION" 2>/dev/null || echo "0.0.0")
 REPO="raomaster/keybrain"
+# Overridable for tests and mirrors (curl also accepts file:// URLs).
+API_BASE="${KB_UPDATE_API_BASE:-https://api.github.com/repos/$REPO}"
+ARCHIVE_BASE="${KB_UPDATE_ARCHIVE_BASE:-https://github.com/$REPO/archive/refs/tags}"
+BACKUP_ROOT="$VAULT/logs/update-backup"
+ITEMS=(bin setup templates CLAUDE.md README.md INSTALL-PROMPT.md CONTRIBUTING.md CHANGELOG.md requirements.txt)
+# Files the installer generates inside bin/ that releases don't ship.
+KEEP_IN_BIN=(kb.ps1)
+
+# version_gt A B → true when A is a newer version than B (numeric parts only).
+version_gt() {
+  local a="${1#v}" b="${2#v}" i x y
+  local IFS=.
+  local -a pa pb
+  read -r -a pa <<< "$a"
+  read -r -a pb <<< "$b"
+  for i in 0 1 2 3; do
+    x="${pa[$i]:-0}"; y="${pb[$i]:-0}"
+    x="${x%%[!0-9]*}"; y="${y%%[!0-9]*}"
+    x="${x:-0}"; y="${y:-0}"
+    if [ "$((10#$x))" -gt "$((10#$y))" ]; then return 0; fi
+    if [ "$((10#$x))" -lt "$((10#$y))" ]; then return 1; fi
+  done
+  return 1
+}
+
+rollback() {
+  local last item
+  last=$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1 || true)
+  if [ -z "$last" ] || [ ! -d "$last" ]; then
+    echo "No update backup found in $BACKUP_ROOT."
+    exit 1
+  fi
+  echo "KeyBrain rollback"
+  echo "  Restoring framework files from: $last"
+  echo "  Version after rollback: $(cat "$last/VERSION" 2>/dev/null || echo unknown)"
+  echo "  Your notes (raw/, wiki/, decisions/, inbox/, conversations/) are not touched."
+  if [ "${KB_UPDATE_ASSUME_YES:-false}" != "true" ]; then
+    read -r -p "Roll back now? [y/N]: " CONFIRM
+    if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
+      echo "Rollback cancelled."
+      exit 0
+    fi
+  fi
+  for item in "${ITEMS[@]}"; do
+    if [ -e "$last/$item" ]; then
+      rm -rf "${VAULT:?}/$item"
+      cp -R "$last/$item" "$VAULT/$item"
+    fi
+  done
+  if [ -f "$last/VERSION" ]; then
+    cp "$last/VERSION" "$VAULT/VERSION"
+  fi
+  echo "Rolled back to $(cat "$VAULT/VERSION" 2>/dev/null || echo 'the previous files')."
+  exit 0
+}
+
+ASSUME_YES="${KB_UPDATE_ASSUME_YES:-false}"
+case "${1:-}" in
+  --rollback) rollback ;;
+  --yes|-y) ASSUME_YES=true ;;
+  "") ;;
+  *)
+    echo "Usage: kb update [--yes | --rollback]"
+    exit 1
+    ;;
+esac
 
 echo "KeyBrain Update"
 echo "  Local version: $LOCAL_VERSION"
 
 # Check latest release from GitHub; fall back to latest tag if a release has
 # not been published yet.
-LATEST=$(curl -s "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name"' | cut -d'"' -f4)
+LATEST=$(curl -fs "$API_BASE/releases/latest" 2>/dev/null | grep '"tag_name"' | cut -d'"' -f4 || true)
 if [ -z "$LATEST" ]; then
-  LATEST=$(curl -s "https://api.github.com/repos/$REPO/tags?per_page=1" | grep '"name"' | head -1 | cut -d'"' -f4)
+  LATEST=$(curl -fs "$API_BASE/tags?per_page=1" 2>/dev/null | grep '"name"' | head -1 | cut -d'"' -f4 || true)
 fi
 
 if [ -z "$LATEST" ]; then
@@ -32,13 +107,41 @@ if [ "$LOCAL_VERSION" = "$LATEST_CLEAN" ]; then
   exit 0
 fi
 
+if version_gt "$LOCAL_VERSION" "$LATEST_CLEAN"; then
+  echo "Your version ($LOCAL_VERSION) is newer than the latest release ($LATEST). Nothing to do."
+  exit 0
+fi
+
+# Things worth knowing before files are replaced.
+PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
+LOCAL_CHANGES=""
+if git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  LOCAL_CHANGES=$(git -C "$VAULT" status --porcelain -- "${ITEMS[@]}" 2>/dev/null || true)
+fi
+
 echo ""
 echo "Update available: $LOCAL_VERSION → $LATEST"
 echo "This will update: bin/, setup/, templates/, CLAUDE.md, README.md, INSTALL-PROMPT.md"
 echo "                  and the KeyBrain skills already installed in your agents"
 echo "This will NOT touch: raw/, wiki/, decisions/, inbox/, conversations/"
+echo "A copy of the current framework files is kept in logs/update-backup/ (undo with: kb update --rollback)"
+if [ "$PENDING" -gt 0 ]; then
+  echo ""
+  echo "Note: $PENDING file(s) are waiting in inbox/. The update doesn't touch them,"
+  echo "      but you may want to run 'kb process' first."
+fi
+if [ -n "$LOCAL_CHANGES" ]; then
+  echo ""
+  echo "Warning: you have uncommitted changes in framework files. The update replaces them"
+  echo "         (a copy stays in the backup). Changed files:"
+  printf '%s\n' "$LOCAL_CHANGES" | sed 's/^/           /'
+fi
 echo ""
-read -r -p "Update now? [y/N]: " CONFIRM
+if [ "$ASSUME_YES" = "true" ]; then
+  CONFIRM=y
+else
+  read -r -p "Update now? [y/N]: " CONFIRM
+fi
 
 if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
   echo "Update cancelled."
@@ -48,15 +151,62 @@ fi
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# Download and extract
-curl -sL "https://github.com/$REPO/archive/refs/tags/$LATEST.tar.gz" | tar xz -C "$TMPDIR"
-SRC="$TMPDIR/keybrain-${LATEST#v}"
+# Download and extract, and check the result before touching the vault.
+if ! curl -fsL "$ARCHIVE_BASE/$LATEST.tar.gz" -o "$TMPDIR/release.tar.gz"; then
+  echo "Error: could not download $LATEST. Nothing was changed."
+  exit 1
+fi
+mkdir -p "$TMPDIR/src"
+if ! tar xzf "$TMPDIR/release.tar.gz" -C "$TMPDIR/src" 2>/dev/null; then
+  echo "Error: the downloaded file for $LATEST is not a valid archive. Nothing was changed."
+  exit 1
+fi
+SRC="$TMPDIR/src/keybrain-${LATEST#v}"
+if [ ! -d "$SRC" ]; then
+  SRC=$(find "$TMPDIR/src" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+fi
+if [ -z "$SRC" ] || [ ! -f "$SRC/bin/kb" ] || [ ! -f "$SRC/CLAUDE.md" ]; then
+  echo "Error: the release $LATEST doesn't look like KeyBrain. Nothing was changed."
+  exit 1
+fi
+
+# Back up the current framework files.
+BACKUP="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)"
+n=1
+while [ -e "$BACKUP" ]; do BACKUP="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)-$n"; n=$((n + 1)); done
+mkdir -p "$BACKUP"
+for item in "${ITEMS[@]}"; do
+  if [ -e "$VAULT/$item" ]; then
+    cp -R "$VAULT/$item" "$BACKUP/$item"
+  fi
+done
+if [ -f "$VAULT/VERSION" ]; then cp "$VAULT/VERSION" "$BACKUP/VERSION"; fi
+echo "Backup saved to $BACKUP"
+
+restore_backup() {
+  local item
+  echo "Error while copying the new files; restoring the backup."
+  for item in "${ITEMS[@]}"; do
+    if [ -e "$BACKUP/$item" ]; then
+      rm -rf "${VAULT:?}/$item"
+      cp -R "$BACKUP/$item" "$VAULT/$item"
+    fi
+  done
+  exit 1
+}
 
 # Update framework files only
-for item in bin setup templates CLAUDE.md README.md INSTALL-PROMPT.md CONTRIBUTING.md CHANGELOG.md requirements.txt; do
+for item in "${ITEMS[@]}"; do
   if [ -e "$SRC/$item" ]; then
-    rm -rf "$VAULT/$item"
-    cp -r "$SRC/$item" "$VAULT/$item"
+    rm -rf "${VAULT:?}/$item"
+    cp -R "$SRC/$item" "$VAULT/$item" || restore_backup
+  fi
+done
+
+# Put back files the installer generated in bin/ (the release doesn't ship them).
+for f in "${KEEP_IN_BIN[@]}"; do
+  if [ -f "$BACKUP/bin/$f" ] && [ ! -e "$VAULT/bin/$f" ]; then
+    cp "$BACKUP/bin/$f" "$VAULT/bin/$f"
   fi
 done
 
@@ -73,3 +223,4 @@ if [ "${KB_UPDATE_SKILLS:-true}" != "false" ] && [ -f "$VAULT/bin/kb-update-skil
 fi
 
 echo "Updated to $LATEST. Restart your terminal for PATH changes to take effect."
+echo "If something doesn't work, run: kb update --rollback"

@@ -9,6 +9,7 @@
 #   kb doctor              → check installation health without changing files
 #   kb open                → opens vault in file manager
 #   kb update              → update KeyBrain framework from GitHub
+#   kb update --rollback   → undo the last update (framework files only)
 #   kb update-skills       → refresh the KeyBrain skills installed in your agents
 #
 # Configuration:
@@ -180,9 +181,10 @@ case "${1:-}" in
     ;;
 
   update)
+    shift
     require_vault
     require_script kb-update
-    "$VAULT/bin/kb-update"
+    "$VAULT/bin/kb-update" "$@"
     ;;
 
   update-skills)
@@ -202,6 +204,7 @@ case "${1:-}" in
       echo "  kb cron status     → inspect process/dream cron jobs"
       echo "  kb doctor          → check installation health"
       echo "  kb update          → update KeyBrain framework"
+      echo "  kb update --rollback → undo the last update"
       echo "  kb update-skills   → refresh skills installed in your agents"
       echo "  kb open            → open vault in file manager"
       exit 1

@@ -97,7 +97,8 @@ You                          AI Agent
 | `kb doctor` | Check installation health without changing files |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
-| `kb update` | Update KeyBrain framework from GitHub |
+| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails |
+| `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
 | `kb open` | Open vault in file manager |
 
