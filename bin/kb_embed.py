@@ -202,6 +202,10 @@ class Embedder:
         self.tok.enable_truncation(max_length=spec["max_length"])
         pad_id = self.tok.token_to_id("<pad>")
         self.tok.enable_padding(pad_id=pad_id if pad_id is not None else 0, pad_token="<pad>")
+        try:  # keep onnxruntime's hardware-discovery warnings out of the output
+            ort.set_default_logger_severity(3)
+        except Exception:
+            pass
         opts = ort.SessionOptions()
         opts.log_severity_level = 3
         threads = os.environ.get("KB_EMBED_THREADS", "")
