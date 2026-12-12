@@ -72,7 +72,9 @@ def test_updates_hermes_and_openclaw(tmp_path):
         assert result.returncode == 0, result.stderr
         assert hermes.read_text() == (REPO_ROOT / "setup/integrations/hermes/hermes-keybrain/SKILL.md").read_text()
         assert openclaw.read_text() == (REPO_ROOT / "setup/skills/kb-search/skill.md").read_text()
-        assert not (openclaw.parent / "skill.md").exists()
+        # Compare real names: macOS file systems ignore case in exists().
+        assert sorted(f.name for f in openclaw.parent.iterdir()).count("skill.md") == 0
+        assert "SKILL.md" in [f.name for f in openclaw.parent.iterdir()]
         # OpenClaw skills that were never installed stay absent.
         assert not (home / ".openclaw/workspace/skills/kb-add").exists()
     finally:
