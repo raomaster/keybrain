@@ -248,6 +248,7 @@ def _fake_agent(tmp_path, name, help_text="", deletes=True):
         f"printf '%s\\n' \"$@\" > {log}\n"
         f"printf 'CWD=%s\\n' \"$PWD\" >> {log}\n"
         f"printf 'PERM=%s\\n' \"${{OPENCODE_PERMISSION:-}}\" >> {log}\n"
+        f"if [ ! -t 0 ]; then printf 'STDIN=%s\\n' \"$(cat)\" >> {log}; fi\n"
     )
     if deletes:
         script += "rm -f \"$KB_VAULT/inbox/note.md\"\n"
@@ -281,6 +282,9 @@ def test_claude_is_not_passed_cwd_and_runs_in_vault(tmp_path):
     assert "--print" in args
     assert "Read,Write,Edit,Bash,Glob,Grep,WebFetch" in args
     assert f"CWD={vault}" in args
+    # Prompt arrives on stdin, never as an argument that --allowedTools could swallow.
+    assert any(a.startswith("STDIN=Process the files in inbox/") for a in args)
+    assert not any(a.startswith("Process the files") for a in args)
 
 
 def test_opencode_keeps_legacy_flag_when_help_lists_it(tmp_path):
@@ -374,7 +378,7 @@ def test_safe_profile_claude_has_no_shell_or_web(tmp_path):
     allowed = args[args.index("--allowedTools") + 1]
     assert "Bash" not in allowed and "WebFetch" not in allowed
     assert args[args.index("--disallowedTools") + 1] == "Bash,WebFetch,WebSearch"
-    assert any("do NOT delete files from inbox/" in a for a in args)
+    assert "do NOT delete files from inbox/" in log.read_text().split("STDIN=", 1)[1]
 
 
 def test_safe_profile_opencode_denies_shell_and_web(tmp_path):
@@ -384,7 +388,8 @@ def test_safe_profile_opencode_denies_shell_and_web(tmp_path):
     text = log.read_text()
     assert "--auto" not in text.splitlines()
     assert "--dangerously-skip-permissions" not in text.splitlines()
-    perm = json.loads(text.split("PERM=", 1)[1].strip())
+    perm_line = next(line for line in text.splitlines() if line.startswith("PERM="))
+    perm = json.loads(perm_line[len("PERM="):])
     assert perm["bash"] == "deny" and perm["webfetch"] == "deny"
     assert perm["external_directory"] == "deny"
 

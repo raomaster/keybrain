@@ -150,6 +150,8 @@ case "$KB_PROCESS_AGENT" in
     ;;
   claude)
     # Claude Code has no --cwd option: it works in the directory it starts in.
+    # The prompt goes through stdin: --allowedTools/--disallowedTools take a
+    # variable number of values and would swallow a prompt passed after them.
     CLAUDE_ARGS=(--print)
     if [ "$KB_PROCESS_PROFILE" = "safe" ]; then
       CLAUDE_ARGS+=(
@@ -163,7 +165,7 @@ case "$KB_PROCESS_AGENT" in
     [ -n "$KB_PROCESS_EFFORT" ] && CLAUDE_ARGS+=(--effort "$KB_PROCESS_EFFORT")
     [ -n "$KB_PROCESS_MAX_BUDGET_USD" ] && CLAUDE_ARGS+=(--max-budget-usd "$KB_PROCESS_MAX_BUDGET_USD")
     set +e
-    (cd "$VAULT" && "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}" "$PROMPT") >> "$LOG" 2>&1
+    (cd "$VAULT" && printf '%s\n' "$PROMPT" | "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}") >> "$LOG" 2>&1
     EXIT_CODE=$?
     set -e
     ;;
