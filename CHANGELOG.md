@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.5.1] - 2026-12-13
+Backward compatible: `kb update` is still all you need, also from 0.4.1.
+
 ### Added
 - `kb process` copies the inbox files to `inbox/.archive/<timestamp>/` before handing them to the agent, so a file the agent deletes or rewrites by mistake can be recovered. On by default; `KB_PROCESS_ARCHIVE=false` turns it off. `kb status`, `kb update`, the agent prompts, `CLAUDE.md`, the skills and the search index ignore `inbox/.archive/`. Old copies are not deleted automatically.
 - `AGENT_SAFETY.md` and `docs/use-cases/08-safe-updates.md`: what an update changes, how to undo it, and why agents must never update a vault with `git checkout` or `git reset --hard`.
