@@ -111,7 +111,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb doctor --fix` | Repair what is safe to repair (missing vault folders, an empty wiki index, commands that lost their executable bit), then check. Never deletes or overwrites a file |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
-| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails |
+| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails. From 0.6.0 on it checks the release package against its published SHA-256 checksums and stops if they don't match |
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
 | `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |

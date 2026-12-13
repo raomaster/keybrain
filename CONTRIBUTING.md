@@ -50,6 +50,10 @@ Changes touching `kb update`, `process-inbox.sh`, git behavior, or `inbox/` hand
 - Update [SECURITY.md](SECURITY.md) when a change adds a new risk or removes one
 - Run `ruff check bin tests` and `shellcheck -S warning` on the scripts you changed; CI runs both
 
+## Releases
+
+Bump `VERSION`, move the `[Unreleased]` entries in the CHANGELOG under the new version, tag `vX.Y.Z` and publish the release on GitHub. The `Release assets` workflow then attaches `keybrain-X.Y.Z.tar.gz`, `SHA256SUMS` and a build provenance attestation, which `kb update` checks. It fails if `VERSION` doesn't match the tag. To add the files to a release published before the workflow existed, run the workflow by hand with that tag.
+
 ## Code of Conduct
 
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Please read it before participating.

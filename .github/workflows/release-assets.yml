@@ -1,0 +1,59 @@
+# Adds a package and its SHA-256 checksums to every published release, and a
+# GitHub build provenance attestation (keyless, signed through Sigstore).
+# `kb update` checks the package against SHA256SUMS before replacing anything.
+# Nothing to do by hand: publishing the release is enough.
+name: Release assets
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to add the package and checksums to (for example v0.6.0)"
+        required: true
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write      # upload the files to the release
+      id-token: write      # keyless signing of the attestation
+      attestations: write  # store the attestation
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a release tag like v1.2.3"
+            exit 1
+          fi
+          git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" >/dev/null || {
+            echo "::error::tag $TAG not found"
+            exit 1
+          }
+          file_version=$(git show "$TAG:VERSION" | tr -d '[:space:]')
+          if [ "$file_version" != "${TAG#v}" ]; then
+            echo "::error::VERSION in $TAG says '$file_version', expected '${TAG#v}'"
+            exit 1
+          fi
+      - name: Build the package and SHA256SUMS
+        run: |
+          VER="${TAG#v}"
+          mkdir dist
+          git archive --format=tar.gz --prefix="keybrain-$VER/" -o "dist/keybrain-$VER.tar.gz" "$TAG"
+          (cd dist && sha256sum "keybrain-$VER.tar.gz" > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/keybrain-*.tar.gz
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"

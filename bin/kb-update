@@ -10,6 +10,12 @@
 # Before replacing anything, the current framework files and VERSION are
 # copied to logs/update-backup/<timestamp>/. Nothing is replaced, and VERSION
 # is not changed, unless the new release downloaded and unpacked correctly.
+#
+# Releases from 0.6.0 on ship keybrain-<version>.tar.gz and SHA256SUMS. When
+# they are there, the package is checked against SHA256SUMS and a mismatch
+# stops the update. Older releases have no checksums and update as before.
+#   KB_UPDATE_REQUIRE_CHECKSUM=true     refuse releases without checksums
+#   KB_UPDATE_REQUIRE_ATTESTATION=true  also require 'gh attestation verify'
 
 set -euo pipefail
 
@@ -88,8 +94,10 @@ echo "  Local version: $LOCAL_VERSION"
 
 # Check latest release from GitHub; fall back to latest tag if a release has
 # not been published yet.
-LATEST=$(curl -fs "$API_BASE/releases/latest" 2>/dev/null | grep '"tag_name"' | cut -d'"' -f4 || true)
+RELEASE_JSON=$(curl -fs "$API_BASE/releases/latest" 2>/dev/null || true)
+LATEST=$(printf '%s\n' "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d'"' -f4 || true)
 if [ -z "$LATEST" ]; then
+  RELEASE_JSON=""
   LATEST=$(curl -fs "$API_BASE/tags?per_page=1" 2>/dev/null | grep '"name"' | head -1 | cut -d'"' -f4 || true)
 fi
 
@@ -119,7 +127,7 @@ glob_escape() {
 }
 
 # Things worth knowing before files are replaced.
-PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
+PENDING=$( (find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" 2>/dev/null || true) | wc -l | tr -d ' ')
 LOCAL_CHANGES=""
 if git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   LOCAL_CHANGES=$(git -C "$VAULT" status --porcelain -- "${ITEMS[@]}" 2>/dev/null || true)
@@ -157,10 +165,83 @@ fi
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# Download and extract, and check the result before touching the vault.
-if ! curl -fsL "$ARCHIVE_BASE/$LATEST.tar.gz" -o "$TMPDIR/release.tar.gz"; then
-  echo "Error: could not download $LATEST. Nothing was changed."
-  exit 1
+# asset_url <name> → download URL of a file attached to the release, if any.
+# Only GitHub's own release downloads are accepted, unless a test or mirror
+# set KB_UPDATE_API_BASE.
+asset_url() {
+  local url
+  printf '%s\n' "$RELEASE_JSON" \
+    | grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*"' \
+    | cut -d'"' -f4 \
+    | while IFS= read -r url; do
+        [ "${url##*/}" = "$1" ] || continue
+        if [ -n "${KB_UPDATE_API_BASE:-}" ] || [[ "$url" == "https://github.com/$REPO/releases/download/"* ]]; then
+          printf '%s\n' "$url"
+          break
+        fi
+      done
+}
+
+# sha256_of <file> → lowercase hex digest, empty if no tool can compute it.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
+  fi
+}
+
+PACKAGE="keybrain-${LATEST#v}.tar.gz"
+PACKAGE_URL=$(asset_url "$PACKAGE" || true)
+SUMS_URL=$(asset_url SHA256SUMS || true)
+
+# Download, verify and extract, and check the result before touching the vault.
+if [ -n "$PACKAGE_URL" ] && [ -n "$SUMS_URL" ]; then
+  if ! curl -fsL "$PACKAGE_URL" -o "$TMPDIR/release.tar.gz" \
+     || ! curl -fsL "$SUMS_URL" -o "$TMPDIR/SHA256SUMS"; then
+    echo "Error: could not download $LATEST or its checksums. Nothing was changed."
+    exit 1
+  fi
+  EXPECTED=$(awk -v f="$PACKAGE" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$TMPDIR/SHA256SUMS")
+  ACTUAL=$( (sha256_of "$TMPDIR/release.tar.gz" || true) | tr '[:upper:]' '[:lower:]')
+  if [ -z "$EXPECTED" ]; then
+    echo "Error: SHA256SUMS of $LATEST doesn't list $PACKAGE. Nothing was changed."
+    exit 1
+  fi
+  if [ -z "$ACTUAL" ]; then
+    echo "Error: could not compute a SHA-256 (no sha256sum, shasum or python3). Nothing was changed."
+    exit 1
+  fi
+  if [ "$EXPECTED" != "$ACTUAL" ]; then
+    echo "Error: the download of $LATEST doesn't match its published checksum."
+    echo "       It may be damaged or altered. Nothing was changed."
+    exit 1
+  fi
+  echo "Checksum verified: $PACKAGE matches the release's SHA256SUMS."
+else
+  if [ "${KB_UPDATE_REQUIRE_CHECKSUM:-false}" = "true" ]; then
+    echo "Error: $LATEST has no published checksums and KB_UPDATE_REQUIRE_CHECKSUM=true. Nothing was changed."
+    exit 1
+  fi
+  echo "Note: $LATEST has no published checksums (releases before 0.6.0 don't), so it isn't checked."
+  if ! curl -fsL "$ARCHIVE_BASE/$LATEST.tar.gz" -o "$TMPDIR/release.tar.gz"; then
+    echo "Error: could not download $LATEST. Nothing was changed."
+    exit 1
+  fi
+fi
+if [ "${KB_UPDATE_REQUIRE_ATTESTATION:-false}" = "true" ]; then
+  GH="${KB_UPDATE_GH:-gh}"  # overridable for tests
+  if ! command -v "$GH" >/dev/null 2>&1; then
+    echo "Error: KB_UPDATE_REQUIRE_ATTESTATION=true needs the GitHub CLI (gh). Nothing was changed."
+    exit 1
+  fi
+  if ! "$GH" attestation verify "$TMPDIR/release.tar.gz" --repo "$REPO" >/dev/null 2>&1; then
+    echo "Error: GitHub could not confirm that $LATEST was built by $REPO. Nothing was changed."
+    exit 1
+  fi
+  echo "Provenance verified: GitHub confirms $LATEST was built by $REPO."
 fi
 mkdir -p "$TMPDIR/src"
 if ! tar xzf "$TMPDIR/release.tar.gz" -C "$TMPDIR/src" 2>/dev/null; then
