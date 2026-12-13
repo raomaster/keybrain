@@ -41,11 +41,16 @@ switch ($Command) {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-search-semantic.py" @KbArgs
     }
     "status" {
+        if ($KbArgs -contains "--json") { & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_cli.py" status --json; exit $LASTEXITCODE }
         $archivePath = Join-Path $INBOX ".archive"
         $count = (Get-ChildItem -LiteralPath $INBOX -File -Recurse | Where-Object { $_.Name -ne ".gitkeep" -and -not $_.FullName.StartsWith($archivePath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) }).Count
         Write-Host "Inbox: $count pending file(s)"
         Push-Location $VAULT; $last = git log -1 --format="%ar - %s" 2>$null; Pop-Location
         Write-Host "Last commit: $last"
+    }
+    "get-note" {
+        & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_cli.py" get-note @KbArgs
+        exit $LASTEXITCODE
     }
     "cron" {
         bash "$VAULT\bin\kb-cron" @KbArgs

@@ -129,6 +129,15 @@ unique_name() {
   printf '%s' "$stem-$n$ext"
 }
 
+# kb_python → the vault's Python (KB_VENV, else .venv in the vault), else python3.
+kb_python() {
+  local venv="${KB_VENV:-$VAULT/.venv}"
+  if [ -x "$venv/bin/python3" ]; then printf '%s' "$venv/bin/python3"
+  elif [ -f "$venv/Scripts/python.exe" ]; then printf '%s' "$venv/Scripts/python.exe"
+  else printf '%s' "python3"
+  fi
+}
+
 # After an update, refresh the agents' skills once for the new version, even
 # when an older `kb update` did the update. Messages go to stderr, so the
 # normal output of each command stays clean.
@@ -168,10 +177,21 @@ case "${1:-}" in
 
   status)
     require_vault
+    if [ "${2:-}" = "--json" ]; then
+      require_script kb_cli.py
+      KB_VAULT_SOURCE="$VAULT_SOURCE" exec "$(kb_python)" "$VAULT/bin/kb_cli.py" status --json
+    fi
     echo "Vault: $VAULT"
     count=$(find "$INBOX" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$INBOX")/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
     echo "Inbox: $count pending file(s)"
     echo "Last commit: $(cd "$VAULT" && git log -1 --format='%ar — %s' 2>/dev/null || echo 'no commits')"
+    ;;
+
+  get-note)
+    shift
+    require_vault
+    require_script kb_cli.py
+    exec "$(kb_python)" "$VAULT/bin/kb_cli.py" get-note "$@"
     ;;
 
   cron)
@@ -227,7 +247,8 @@ case "${1:-}" in
       echo "  kb \"text or URL\"   → save to inbox"
       echo "  kb add <file>      → copy file to inbox"
       echo "  kb process         → process inbox now"
-      echo "  kb status          → vault status"
+      echo "  kb status          → vault status (--json for agents)"
+      echo "  kb get-note <path> → print a note (--max-tokens N, --json)"
       echo "  kb cron status     → inspect process/dream cron jobs"
       echo "  kb doctor          → check installation health"
       echo "  kb update          → update KeyBrain framework"

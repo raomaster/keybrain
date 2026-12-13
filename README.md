@@ -102,6 +102,8 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb add <file>` | Copy file (PDF, Word, Excel, etc.) to inbox |
 | `kb process` | Force inbox processing now |
 | `kb status` | Show pending inbox count + last commit |
+| `kb status --json` | Same status as JSON for agents: version, vault, pending inbox, last commit, search index |
+| `kb get-note <path>` | Print one note of the vault (`--max-tokens N` to cut it, `--json` for path, title, size and content) |
 | `kb doctor` | Check installation health without changing files |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
@@ -196,6 +198,12 @@ Only one inbox run works at a time: if cron starts a run while another is still 
 kb-search-semantic "query" --unique-files --max-tokens 1500   # best chunk per file, ~1500 tokens in total
 kb-search-semantic "query" --json                              # machine-readable results
 kb-search-semantic "query" --min-score 40                      # drop weak matches (0-100)
+```
+
+Then read only the note that matters, within a budget:
+
+```bash
+kb get-note wiki/postgres-backups.md --max-tokens 800   # the path comes from the search results
 ```
 
 ### Hybrid search (optional)
