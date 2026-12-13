@@ -146,3 +146,18 @@ def test_get_note_in_vault_with_brackets(tmp_path):
     vault = make_vault(tmp_path, "Knowledge [personal]")
     (vault / "wiki" / "a.md").write_text(NOTE)
     assert run_kb(["get-note", "wiki/a.md"], vault).stdout == NOTE
+
+
+def test_get_note_drops_bom_and_survives_a_narrow_console(tmp_path):
+    """Windows PowerShell 5.1 saves notes with a UTF-8 BOM, and its pipes
+    may use a code page that can't hold every character."""
+    vault = make_vault(tmp_path)
+    (vault / "wiki" / "bom.md").write_bytes("﻿# Título → nota\n".encode("utf-8"))
+    env = os.environ.copy()
+    env.update(KB_VAULT=str(vault), KB_VENV=str(vault / "no-venv"), PYTHONIOENCODING="cp1252")
+    r = subprocess.run(["bash", str(REPO_ROOT / "bin" / "kb"), "get-note", "wiki/bom.md"],
+                       capture_output=True, env=env, cwd=str(vault))
+    assert r.returncode == 0, r.stderr
+    out = r.stdout.decode("cp1252")
+    assert "\ufeff" not in out and not out.startswith("\u00ef\u00bb\u00bf")
+    assert out.startswith("# Título ? nota")

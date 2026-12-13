@@ -136,7 +136,8 @@ def cmd_get_note(args) -> int:
         else:
             print(f"kb get-note: {err}", file=sys.stderr)
         return 1
-    text = path.read_text(encoding="utf-8", errors="replace")
+    # utf-8-sig: notes saved by Windows PowerShell 5.1 start with a BOM.
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
     content, truncated = cut_to_budget(text, args.max_tokens)
     rel = path.relative_to(vault.resolve()).as_posix()
     if args.json:
@@ -166,6 +167,10 @@ def positive_int(value: str) -> int:
 
 
 def main(argv=None) -> int:
+    # A Windows console or pipe may not hold every character of a note.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(prog="kb", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 

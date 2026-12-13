@@ -34,7 +34,7 @@ Requirements:
 1. Fork the repo and create a feature branch
 2. Write tests for new functionality
 3. Ensure all tests pass: `python3 -m pytest tests/ -v`
-4. Ensure smoke tests pass: `bash setup/test-install.sh`
+4. Ensure smoke tests pass: `bash setup/test-install.sh` (on Windows, also `pwsh -File tests\windows\smoke.ps1`)
 5. Add a CHANGELOG entry under `[Unreleased]`
 6. Submit PR with clear description of changes
 
@@ -48,6 +48,7 @@ Changes touching `kb update`, `process-inbox.sh`, git behavior, or `inbox/` hand
 - Add tests for dirty git state, pending inbox files, and cancellation paths
 - Update [AGENT_SAFETY.md](AGENT_SAFETY.md) when agent-facing safety rules change
 - Update [SECURITY.md](SECURITY.md) when a change adds a new risk or removes one
+- Keep every `.ps1` plain ASCII (or save it with a UTF-8 BOM): Windows PowerShell 5.1 misreads UTF-8 without one
 - Run `ruff check bin tests` and `shellcheck -S warning` on the scripts you changed; CI runs both
 
 ## Releases

@@ -17,10 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SECURITY.md`: how to report a security problem and the threat model (untrusted inbox content, agent permissions, updates, installer).
 
 ### Fixed
+- `setup/install.ps1` didn't run in Windows PowerShell 5.1: without a BOM, 5.1 reads the file as ANSI and its dashes and box characters broke the script. It is plain ASCII now (the generated `kb.ps1` prints `->` instead of an arrow).
+- `kb get-note` showed a stray character, or failed, for notes saved by Windows PowerShell 5.1 (they start with a BOM) and when the console couldn't hold a character of the note.
 - `kb update` stopped without a message when the vault had no `inbox/` folder.
 - The `post-commit` git hook kept multi-line commit messages in the note's YAML title and broke its frontmatter. The title now holds only the subject, escaped. The hook also reads the vault from `~/.config/keybrain/vault`, never overwrites a note waiting in the inbox, lists the files of a project's first commit, never fails a commit, and explains how to install it.
 
 ### Changed
+- CI on Windows: a smoke test runs `bin/kb.ps1` and the `kb.ps1` that the installer writes, under PowerShell 7 and Windows PowerShell 5.1, plus PSScriptAnalyzer. It never runs the installer itself.
+- Security workflow: gitleaks scans the whole git history for leaked secrets, and pip-audit checks `requirements.txt`. The audit fails CI only when a fixed version exists; advisories with no fix yet show as warnings. It also runs weekly.
 - CI: a lint job runs ruff and ShellCheck, actions are pinned to commits, the workflow token is read-only, and Dependabot checks actions and pip dependencies monthly.
 
 ## [0.5.1] - 2026-12-13
