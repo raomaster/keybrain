@@ -47,6 +47,8 @@ Changes touching `kb update`, `process-inbox.sh`, git behavior, or `inbox/` hand
 - Keep `tests/unit/test_update_keeps_knowledge.py` passing: an update must never change a note
 - Add tests for dirty git state, pending inbox files, and cancellation paths
 - Update [AGENT_SAFETY.md](AGENT_SAFETY.md) when agent-facing safety rules change
+- Update [SECURITY.md](SECURITY.md) when a change adds a new risk or removes one
+- Run `ruff check bin tests` and `shellcheck -S warning` on the scripts you changed; CI runs both
 
 ## Code of Conduct
 

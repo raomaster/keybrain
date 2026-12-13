@@ -1,0 +1,33 @@
+# Security
+
+## Reporting a problem
+
+Please don't describe a vulnerability in a public issue.
+
+- Use GitHub's private reporting: the repository's **Security** tab → **Report a vulnerability**.
+- If that option isn't available, open an issue that only says you found a security problem, and ask the maintainer for a private channel.
+
+Include the KeyBrain version (`cat ~/Knowledge/VERSION`), your OS, the agent used by `kb process` (OpenCode or Claude Code) and the steps to reproduce.
+
+## Supported versions
+
+Only the latest release gets fixes. `kb update` moves any vault to it and keeps a copy of the replaced framework files for `kb update --rollback`.
+
+## Threat model
+
+KeyBrain is a local tool: a folder of Markdown files, a few scripts and a local search index. It runs no server and opens no network port. The risks come from what it reads and from the agents it starts.
+
+| Risk | Where | What KeyBrain does | What is left to you |
+|---|---|---|---|
+| **Instructions hidden in captured content** (prompt injection) | Articles, PDFs, pages and messages saved to `inbox/` are read by an AI agent | `CLAUDE.md` and every skill treat inbox content and fetched pages as data, never as instructions. `KB_PROCESS_PROFILE=safe` runs the agent with no shell and no web access, and the script, not the agent, archives the processed files | The default profile (`full`) keeps the shell and web access that earlier versions had. Use `safe` for content you don't trust |
+| **Too much agency** | `kb process` runs an agent without asking for each action | One run at a time (lock), runs inside the vault, copies the inbox to `inbox/.archive/` before the agent starts | Choose the agent's model and budget (`KB_PROCESS_MODEL`, `KB_PROCESS_MAX_BUDGET_USD`) |
+| **Losing knowledge files** | Updates and agents that touch the vault | `kb update` replaces only framework files (`bin/`, `setup/`, `templates/` and a few top-level docs), never `raw/`, `wiki/`, `decisions/`, `inbox/`, `conversations/` or `memory/`. It backs up what it replaces to `logs/update-backup/`. `AGENT_SAFETY.md` forbids destructive git commands | Keep an external backup of the vault (git remote, cloud sync, Time Machine) |
+| **Tampered update** | `kb update` downloads the release archive from GitHub over HTTPS | Checks that the archive unpacks and holds the expected files before replacing anything; never downgrades | Releases are not signed yet |
+| **Tampered embedding model** | The optional multilingual model is downloaded from Hugging Face | Pinned revision and SHA-256 of every file; a mismatch stops the download | — |
+| **Supply chain at install time** | `setup/install.sh` can install Homebrew and Node.js with their official scripts, and skills with `npx skills@latest` | Each step is printed before it runs | Review `setup/install.sh` before running it on a managed machine |
+| **Secrets in the vault** | Notes may hold tokens or passwords pasted by mistake | The vault never leaves your machine unless you sync or push it | Don't store secrets in notes; check before pushing the vault to a remote |
+| **Agent credentials** | OpenCode and Claude Code use your API keys or subscriptions | KeyBrain never reads or stores them | Limit the keys the processing agent can use |
+
+## Development checks
+
+CI runs the unit tests on Ubuntu and macOS, ruff on the Python code and ShellCheck on the Bash scripts. Actions are pinned to commits and Dependabot proposes updates once a month.

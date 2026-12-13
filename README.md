@@ -92,7 +92,7 @@ You                          AI Agent
 
 KeyBrain vaults contain user-owned `.md` files in `decisions/`, `raw/`, `wiki/`, `conversations/`, and `inbox/`. Keep an external backup of your vault with OneDrive, Google Drive, iCloud, Time Machine, git, or another system you trust.
 
-Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead: it replaces only framework files and keeps a copy of them. See [Agent Safety](AGENT_SAFETY.md).
+Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead: it replaces only framework files and keeps a copy of them. See [Agent Safety](AGENT_SAFETY.md). To report a security problem, and for the threat model, see [Security](SECURITY.md).
 
 ## Commands
 

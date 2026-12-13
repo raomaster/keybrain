@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `SECURITY.md`: how to report a security problem and the threat model (untrusted inbox content, agent permissions, updates, installer).
+
+### Fixed
+- The `post-commit` git hook kept multi-line commit messages in the note's YAML title and broke its frontmatter. The title now holds only the subject, escaped. The hook also reads the vault from `~/.config/keybrain/vault`, never overwrites a note waiting in the inbox, lists the files of a project's first commit, never fails a commit, and explains how to install it.
+
+### Changed
+- CI: a lint job runs ruff and ShellCheck, actions are pinned to commits, the workflow token is read-only, and Dependabot checks actions and pip dependencies monthly.
+
 ## [0.5.1] - 2026-12-13
 Backward compatible: `kb update` is still all you need, also from 0.4.1.
 
