@@ -42,6 +42,8 @@ During installation, KeyBrain detects OpenCode and Claude Code and asks which ag
 
 **Requirements:** macOS, Linux, or Windows 10/11. Python 3.12+ installed automatically.
 
+On Windows we recommend PowerShell 7 or later (`pwsh`) to run the `kb` command. Windows PowerShell 5.1, which comes with Windows, still works.
+
 ### Setting up Obsidian
 
 After the installer runs, open your vault in Obsidian:
