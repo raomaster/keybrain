@@ -1,3 +1,4 @@
+import pytest
 import json
 import subprocess
 import os
@@ -229,8 +230,8 @@ def test_process_inbox_passes_model_to_claude(tmp_path):
 
 # ── Phase 0: agent flags, lock and safe profile ────────────────────────────
 
-def _vault_with_note(tmp_path):
-    vault = tmp_path / "Knowledge"
+def _vault_with_note(tmp_path, vault_name="Knowledge"):
+    vault = tmp_path / vault_name
     for d in ("inbox", "logs", "bin"):
         (vault / d).mkdir(parents=True)
     (vault / "inbox" / "note.md").write_text("test")
@@ -447,8 +448,9 @@ def test_inbox_copy_keeps_original_even_if_agent_rewrites_it(tmp_path):
     assert (runs[0] / "sub" / "clip.md").read_text() == "clip"
 
 
-def test_archive_is_not_pending_work_and_is_not_copied_again(tmp_path):
-    vault = _vault_with_note(tmp_path)
+@pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
+def test_archive_is_not_pending_work_and_is_not_copied_again(tmp_path, vault_name):
+    vault = _vault_with_note(tmp_path, vault_name)
     old = vault / "inbox" / ".archive" / "20260101-000000"
     old.mkdir(parents=True)
     (old / "old.md").write_text("old")
@@ -465,8 +467,9 @@ def test_archive_is_not_pending_work_and_is_not_copied_again(tmp_path):
     assert (old / "old.md").read_text() == "old"
 
 
-def test_only_archive_left_means_nothing_to_process(tmp_path):
-    vault = tmp_path / "Knowledge"
+@pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
+def test_only_archive_left_means_nothing_to_process(tmp_path, vault_name):
+    vault = tmp_path / vault_name
     old = vault / "inbox" / ".archive" / "20260101-000000"
     old.mkdir(parents=True)
     (vault / "logs").mkdir()
@@ -486,8 +489,9 @@ def test_inbox_copy_can_be_turned_off(tmp_path):
     assert not (vault / "inbox" / ".archive").exists()
 
 
-def test_safe_profile_leaves_archive_in_place(tmp_path):
-    vault = _vault_with_note(tmp_path)
+@pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
+def test_safe_profile_leaves_archive_in_place(tmp_path, vault_name):
+    vault = _vault_with_note(tmp_path, vault_name)
     fake_bin, _ = _fake_agent(tmp_path, "claude", deletes=False)
     result = _run_process(vault, fake_bin, tmp_path,
                           KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")

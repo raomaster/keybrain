@@ -211,7 +211,7 @@ switch (`$Command) {
     }
     "status" {
         `$archivePath = Join-Path `$INBOX ".archive"
-        `$count = (Get-ChildItem `$INBOX -File -Recurse | Where-Object { `$_.Name -ne ".gitkeep" -and `$_.FullName -notlike "`$archivePath*" }).Count
+        `$count = (Get-ChildItem -LiteralPath `$INBOX -File -Recurse | Where-Object { `$_.Name -ne ".gitkeep" -and -not `$_.FullName.StartsWith(`$archivePath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) }).Count
         Write-Host "Inbox: `$count pending file(s)"
         Push-Location `$VAULT; `$last = git log -1 --format="%ar — %s" 2>`$null; Pop-Location
         Write-Host "Last commit: `$last"

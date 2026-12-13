@@ -52,6 +52,12 @@ resolve_vault() {
   return 1
 }
 
+# glob_escape <path> → <path> with find -path wildcards ([ ] * ? \) escaped,
+# so a vault folder such as "Knowledge [personal]" matches literally.
+glob_escape() {
+  printf '%s' "$1" | sed 's/[][*?\\]/\\&/g'
+}
+
 if ! VAULT=$(resolve_vault); then
   echo "process-inbox: no KeyBrain vault found. Set KB_VAULT to your vault path." >&2
   exit 1
@@ -144,7 +150,7 @@ opencode_permission_flag() {
 }
 
 # Check if inbox has real files (not just .gitkeep)
-FILE_COUNT=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$VAULT/inbox/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
+FILE_COUNT=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
 
 if [ "$FILE_COUNT" -eq 0 ]; then
   exit 0
@@ -173,7 +179,7 @@ trap 'rm -rf "$LOCK_DIR"' EXIT
 INBOX_FILES=()
 while IFS= read -r -d '' f; do
   INBOX_FILES+=("$f")
-done < <(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$VAULT/inbox/.archive/*" -print0 2>/dev/null)
+done < <(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" -print0 2>/dev/null)
 
 log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 log "Processing $FILE_COUNT file(s) in inbox with $KB_PROCESS_AGENT..."

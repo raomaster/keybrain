@@ -112,8 +112,14 @@ if version_gt "$LOCAL_VERSION" "$LATEST_CLEAN"; then
   exit 0
 fi
 
+# glob_escape <path> → <path> with find -path wildcards ([ ] * ? \) escaped,
+# so a vault folder such as "Knowledge [personal]" matches literally.
+glob_escape() {
+  printf '%s' "$1" | sed 's/[][*?\\]/\\&/g'
+}
+
 # Things worth knowing before files are replaced.
-PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$VAULT/inbox/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
+PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
 LOCAL_CHANGES=""
 if git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   LOCAL_CHANGES=$(git -C "$VAULT" status --porcelain -- "${ITEMS[@]}" 2>/dev/null || true)

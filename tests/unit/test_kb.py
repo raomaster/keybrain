@@ -1,3 +1,4 @@
+import pytest
 import subprocess
 import os
 from pathlib import Path
@@ -50,8 +51,9 @@ def test_kb_status_shows_count(tmp_path):
     assert result.returncode == 0
     assert "1" in result.stdout
 
-def test_kb_status_ignores_inbox_archive(tmp_path):
-    vault = tmp_path / "Knowledge"
+@pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
+def test_kb_status_ignores_inbox_archive(tmp_path, vault_name):
+    vault = tmp_path / vault_name
     vault.mkdir()
     (vault / "inbox").mkdir()
     (vault / "inbox" / "active.md").write_text("content")
