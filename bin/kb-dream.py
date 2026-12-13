@@ -7,7 +7,6 @@ Usage: kb-dream [--days N]
 
 import os
 import re
-import sys
 import argparse
 from pathlib import Path
 from datetime import date, timedelta

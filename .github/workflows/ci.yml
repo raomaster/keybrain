@@ -1,14 +1,34 @@
 name: CI
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install linters
+        run: python -m pip install ruff==0.17.7 shellcheck-py==0.11.0.1
+      - name: Ruff
+        run: ruff check bin tests
+      - name: ShellCheck
+        run: >-
+          shellcheck -S warning
+          bin/kb bin/process-inbox.sh bin/kb-index bin/kb-search-semantic
+          bin/kb-import-chatgpt bin/kb-update bin/kb-update-skills bin/kb-cron
+          bin/kb-doctor bin/kb-dream bin/kb-eval
+          setup/install.sh setup/test-install.sh setup/git-hooks/post-commit
   test:
     strategy:
       matrix:
         os: [ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install dependencies

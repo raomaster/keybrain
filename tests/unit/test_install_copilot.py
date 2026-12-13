@@ -1,6 +1,5 @@
 # tests/unit/test_install_copilot.py
 import subprocess
-import os
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent.parent
