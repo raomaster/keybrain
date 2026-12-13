@@ -3,6 +3,7 @@
 # Usage:
 #   kb "text or URL"       → saves to inbox as .md with timestamp
 #   kb add <file>          → copies file to inbox/
+#   kb init                → guided setup (vault, processing agent and model)
 #   kb process             → force inbox processing now
 #   kb status              → shows pending inbox count + last commit
 #   kb cron                → inspect/generate KeyBrain cron jobs
@@ -142,6 +143,32 @@ kb_python() {
 # After an update, refresh the agents' skills once for the new version, even
 # when an older `kb update` did the update. Messages go to stderr, so the
 # normal output of each command stays clean.
+# save_note <words...> → saves the text as a new note in inbox/.
+save_note() {
+  require_vault
+  local content="$*" name
+  mkdir -p "$INBOX"
+  name=$(unique_name "$INBOX" "$TIMESTAMP.md")
+  echo "$content" > "$INBOX/$name"
+  echo "Saved to inbox: $name"
+}
+
+# `kb init` alone or with options starts the guided setup; `kb init some words`
+# is still saved as a note, as before.
+KB_INIT=false
+if [ "${1:-}" = "init" ]; then
+  KB_INIT=true
+  skip_value=false
+  for arg in "${@:2}"; do
+    if [ "$skip_value" = true ]; then skip_value=false; continue; fi
+    case "$arg" in
+      --agent|--model) skip_value=true ;;
+      -*) ;;
+      *) KB_INIT=false ;;
+    esac
+  done
+fi
+
 case "${1:-}" in
   update|update-skills|doctor|"") ;;
   *)
@@ -193,6 +220,17 @@ case "${1:-}" in
     require_vault
     require_script kb_cli.py
     exec "$(kb_python)" "$VAULT/bin/kb_cli.py" get-note "$@"
+    ;;
+
+  init)
+    if [ "$KB_INIT" = false ]; then
+      save_note "$@"
+      exit 0
+    fi
+    shift
+    require_vault
+    require_script kb_init.py
+    KB_VAULT_SOURCE="$VAULT_SOURCE" exec "$(kb_python)" "$VAULT/bin/kb_init.py" "$@"
     ;;
 
   hermes-memory)
@@ -253,6 +291,7 @@ case "${1:-}" in
     if [ -z "${1:-}" ]; then
       echo "Usage:"
       echo "  kb \"text or URL\"   → save to inbox"
+      echo "  kb init            → guided setup: vault, processing agent and model, example note"
       echo "  kb add <file>      → copy file to inbox"
       echo "  kb process         → process inbox now"
       echo "  kb status          → vault status (--json for agents)"
@@ -267,12 +306,6 @@ case "${1:-}" in
       echo "  kb open            → open vault in file manager"
       exit 1
     fi
-    require_vault
-    CONTENT="$*"
-    mkdir -p "$INBOX"
-    NAME=$(unique_name "$INBOX" "$TIMESTAMP.md")
-    FILE="$INBOX/$NAME"
-    echo "$CONTENT" > "$FILE"
-    echo "Saved to inbox: $NAME"
+    save_note "$@"
     ;;
 esac

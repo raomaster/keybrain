@@ -40,6 +40,8 @@ I want to install KeyBrain — persistent memory and research base for my AI cod
 
 During installation, KeyBrain detects OpenCode and Claude Code and asks which agent should power `kb process`. OpenCode is the recommended default for corporate environments where Claude is not approved.
 
+To change those choices later, run `kb init`. It asks which vault to use, which agent processes the inbox and with which model, shows every change before saving it, and can add an example note and process it so you see the result. The agent and model go to the KeyBrain lines of your shell profile, with a copy kept in `logs/init-backup/`. It never touches your notes. For scripts: `kb init --agent claude --model provider/model --yes`.
+
 **Requirements:** macOS, Linux, or Windows 10/11. Python 3.12+ installed automatically.
 
 On Windows we recommend PowerShell 7 or later (`pwsh`) to run the `kb` command. Windows PowerShell 5.1, which comes with Windows, still works.
@@ -99,6 +101,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | Command | What it does |
 |---------|-------------|
 | `kb "text or URL"` | Save text or URL to inbox |
+| `kb init` | Guided setup: vault, processing agent and model, optional example note. Asks before saving (`--yes` and options for scripts). `kb init some words` is still saved as a note |
 | `kb add <file>` | Copy file (PDF, Word, Excel, etc.) to inbox |
 | `kb process` | Force inbox processing now |
 | `kb status` | Show pending inbox count + last commit |
