@@ -105,6 +105,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb status --json` | Same status as JSON for agents: version, vault, pending inbox, last commit, search index |
 | `kb get-note <path>` | Print one note of the vault (`--max-tokens N` to cut it, `--json` for path, title, size and content) |
 | `kb doctor` | Check installation health without changing files |
+| `kb doctor --fix` | Repair what is safe to repair (missing vault folders, an empty wiki index, commands that lost their executable bit), then check. Never deletes or overwrites a file |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
 | `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails |

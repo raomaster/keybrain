@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -152,3 +153,58 @@ def test_kb_doctor_delegates_from_kb_cli(tmp_path):
 
     assert result.returncode in (0, 2)
     assert "KeyBrain Doctor" in result.stdout
+
+
+def _snapshot(vault: Path) -> dict:
+    return {str(p.relative_to(vault)): (p.read_bytes(), p.stat().st_mode)
+            for p in sorted(vault.rglob("*")) if p.is_file()}
+
+
+def test_kb_doctor_without_fix_changes_nothing(tmp_path):
+    vault = make_vault(tmp_path)
+    shutil.rmtree(vault / "decisions")
+    (vault / "bin" / "kb-dream").chmod(0o644)
+    before = _snapshot(vault)
+    result = run_doctor([], vault, tmp_path)
+    assert result.returncode == 1
+    assert "Repairs" not in result.stdout
+    assert not (vault / "decisions").exists()
+    assert _snapshot(vault) == before
+
+
+def test_kb_doctor_fix_repairs_missing_folders_index_and_modes(tmp_path):
+    vault = make_vault(tmp_path)
+    shutil.rmtree(vault / "decisions")
+    (vault / "wiki" / "_index.md").unlink()
+    (vault / "bin" / "kb-dream").chmod(0o644)
+    (vault / "raw" / "note.md").write_text("keep me")
+    result = run_doctor(["--fix"], vault, tmp_path)
+    assert result.returncode == 0, result.stdout
+    assert "[FIXED] created decisions/" in result.stdout
+    assert "[FIXED] created wiki/_index.md" in result.stdout
+    assert "[FIXED] made bin/kb-dream executable" in result.stdout
+    assert (vault / "decisions").is_dir()
+    assert "# Knowledge Base Index" in (vault / "wiki" / "_index.md").read_text()
+    assert os.access(vault / "bin" / "kb-dream", os.X_OK)
+    assert (vault / "raw" / "note.md").read_text() == "keep me"
+    assert "0 failure(s)" in result.stdout
+
+
+def test_kb_doctor_fix_never_overwrites_or_deletes(tmp_path):
+    vault = make_vault(tmp_path)
+    (vault / "wiki" / "_index.md").write_text("# My own index\n")
+    (vault / "inbox" / "pending.md").write_text("pending")
+    for d in ("conversations", "memory", "output"):
+        (vault / d).mkdir()
+    before = _snapshot(vault)
+    result = run_doctor(["--fix"], vault, tmp_path)
+    assert "Nothing to repair." in result.stdout
+    assert _snapshot(vault) == before
+
+
+def test_kb_doctor_fix_skips_a_folder_that_is_not_a_vault(tmp_path):
+    folder = tmp_path / "Documents"
+    folder.mkdir()
+    result = run_doctor(["--fix"], folder, tmp_path)
+    assert "doesn't look like a KeyBrain vault" in result.stdout
+    assert list(folder.iterdir()) == []

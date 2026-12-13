@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `kb status --json`: the vault status as JSON for agents (version, vault, pending inbox, archived inbox runs, last commit, search index, processing agent). Plain `kb status` is unchanged.
 - `kb get-note <path>`: prints one note of the vault, with `--max-tokens N` to cut it to a budget and `--json` for path, title, size and content. It reads only `.md` files inside the vault. The logic lives in `bin/kb_cli.py` (standard library only).
+- `kb doctor --fix`: before checking, creates missing vault folders and an empty `wiki/_index.md`, and makes KeyBrain's own commands executable again. It never deletes, overwrites or moves a file, and never touches crontab, git or the search index. Plain `kb doctor` still changes nothing.
 - `SECURITY.md`: how to report a security problem and the threat model (untrusted inbox content, agent permissions, updates, installer).
 
 ### Fixed
