@@ -32,6 +32,8 @@ $VAULT/
 
 When asked to process `inbox/`, follow these steps for EACH file:
 
+Ignore `inbox/.archive/`. It contains safety copies of previously submitted inbox files and is not active work.
+
 ### Step 1: Read the content
 Read the file completely. Determine the content type.
 
@@ -128,7 +130,7 @@ At the end of every file you create or modify, add a `## Connections` section wi
 
 ### Step 5: Remove from inbox
 
-After processing each file successfully, delete it from `inbox/`. Do not delete `.gitkeep`.
+After processing each file successfully, delete only the active source file from `inbox/`. Do not delete `.gitkeep` or anything inside `inbox/.archive/`.
 
 ### Step 6: Update wiki/_index.md
 
@@ -248,3 +250,5 @@ This keeps wikilinks private and vault-specific without being overwritten by `kb
 - **No empty files**: don't create files with just frontmatter. If there's not enough content, don't create the file yet.
 - **memory/ is not inbox**: never process `memory/` files with kb-process. They are episodic session logs, not classifiable content.
 - **MEMORY.md is not wiki**: never edit MEMORY.md manually or include it in wiki compilation. It is rebuilt by kb-dream.
+- **Backups before maintenance**: remind the user to keep an external vault backup (OneDrive, Google Drive, iCloud, Time Machine, git, or equivalent) before update or maintenance work.
+- **No destructive git maintenance**: never run `git checkout`, `git checkout -- .`, `git reset --hard`, or similar commands to update this vault. They can erase user `.md` files such as decisions, raw notes, wiki pages, and inbox content if the vault or remote is misconfigured. Use `kb update` and its safety prompts.

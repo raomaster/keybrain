@@ -82,11 +82,48 @@ kb update
 
 Do not process, rewrite, re-index, or update the whole vault unless the user asks.
 
-`kb-dream` is deterministic and does not call an LLM. If the user asks about cron model costs, inspect `kb cron status` and configure `KB_PROCESS_MODEL` for `process-inbox.sh`.
+## Configure Inbox Processing Model
+
+When the user asks to set or change the model used by `kb process`, configure the inbox processor rather than `kb-dream`. `kb process` is powered by `process-inbox.sh`; `kb-dream` is deterministic and does not call an LLM.
+
+For a one-off manual run:
+
+```bash
+KB_PROCESS_MODEL="provider/model" kb process
+```
+
+For OpenCode-specific reasoning or variant control:
+
+```bash
+KB_PROCESS_AGENT=opencode KB_PROCESS_MODEL="provider/model" KB_PROCESS_VARIANT="minimal" kb process
+```
+
+For Claude Code-specific controls:
+
+```bash
+KB_PROCESS_AGENT=claude KB_PROCESS_MODEL="model-name" KB_PROCESS_EFFORT="low" KB_PROCESS_MAX_BUDGET_USD="0.25" kb process
+```
+
+For scheduled inbox processing, generate or inspect cron instead of editing existing cron blindly:
+
+```bash
+kb cron status
+kb cron print --process-model "provider/model"
+```
+
+## Backup Warning
+
+KeyBrain vaults contain durable user-owned `.md` files. Before update or maintenance work, assume the user needs a real backup through OneDrive, Google Drive, iCloud, Time Machine, git, or an equivalent system.
+
+Never update a KeyBrain vault by running `git checkout`, `git checkout -- .`, `git reset --hard`, or any command that rewrites local files from a remote or branch. These commands can delete decisions, raw notes, wiki pages, and inbox content when the vault or remote is not configured exactly right. Use `kb update` and its safety prompts instead.
+
+If the user asks about cron model costs, inspect `kb cron status` and configure `KB_PROCESS_MODEL` for `process-inbox.sh`.
 
 ## Boundaries
 
 - Prefer KeyBrain search before web search for technical questions that may already be in the vault.
 - Do not change scheduled inbox processing flows unless explicitly requested.
 - Do not commit or push vault changes unless the user asks.
+- Do not run destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard` in a KeyBrain vault.
+- For updates, prefer `kb update` and let its safety checks handle backups, dirty git state, and pending inbox files.
 - If a command fails because the vault is outside the current sandbox, ask for or use the agent's normal filesystem access mechanism rather than inventing a workaround.

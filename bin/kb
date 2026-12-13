@@ -38,7 +38,10 @@ case "${1:-}" in
     ;;
 
   status)
-    count=$(find "$INBOX" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
+    count=$(find "$INBOX" -type f \
+      ! -name '.gitkeep' \
+      ! -path "$INBOX/.archive/*" \
+      2>/dev/null | wc -l | tr -d ' ')
     echo "Inbox: $count pending file(s)"
     echo "Last commit: $(cd "$VAULT" && git log -1 --format='%ar — %s' 2>/dev/null || echo 'no commits')"
     ;;

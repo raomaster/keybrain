@@ -2,7 +2,7 @@
 
 **Persistent memory and research base for AI coding agents. Local-first, open source, yours.**
 
-[Install](#install) · [How it works](#how-it-works) · [Commands](#commands) · [Docs](docs/use-cases/) · [Contributing](CONTRIBUTING.md)
+[Install](#install) · [How it works](#how-it-works) · [Commands](#commands) · [Safe updates](docs/use-cases/08-safe-updates.md) · [Contributing](CONTRIBUTING.md)
 
 ---
 
@@ -86,6 +86,12 @@ You                          AI Agent
  │  → ChromaDB (milliseconds)  │
 ```
 
+## Safety Warning
+
+KeyBrain vaults contain user-owned `.md` files in `decisions/`, `raw/`, `wiki/`, `conversations/`, and `inbox/`. Keep an external backup of your vault with OneDrive, Google Drive, iCloud, Time Machine, git, or another system you trust.
+
+Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead; it checks for pending inbox files and uncommitted changes, and offers backup or abort paths before replacing framework files.
+
 ## Commands
 
 | Command | What it does |
@@ -97,7 +103,7 @@ You                          AI Agent
 | `kb doctor` | Check installation health without changing files |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
-| `kb update` | Update KeyBrain framework from GitHub |
+| `kb update` | Safely update KeyBrain framework from GitHub |
 | `kb open` | Open vault in file manager |
 
 ### Agent skill
@@ -203,6 +209,7 @@ For other agents (Copilot, Cursor, Codex): create the file manually and add an i
 ```
 vault/
 ├── inbox/           ← Entry zone (you add files here)
+│   └── .archive/    ← Safety copies of processed inbox files
 ├── raw/articles/    ← Processed articles
 ├── raw/courses/     ← Course notes
 ├── raw/research/    ← Papers and research

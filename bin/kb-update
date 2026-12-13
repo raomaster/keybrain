@@ -7,15 +7,185 @@ set -euo pipefail
 VAULT="${KB_VAULT:-$HOME/Knowledge}"
 LOCAL_VERSION=$(cat "$VAULT/VERSION" 2>/dev/null || echo "0.0.0")
 REPO="raomaster/keybrain"
+UPDATE_ITEMS=(bin setup templates CLAUDE.md README.md INSTALL-PROMPT.md CONTRIBUTING.md CHANGELOG.md requirements.txt)
+PROMPT_REPLY=""
+
+pending_inbox_count() {
+  if [ ! -d "$VAULT/inbox" ]; then
+    echo 0
+    return
+  fi
+  find "$VAULT/inbox" -type f \
+    ! -name '.gitkeep' \
+    ! -path "$VAULT/inbox/.archive/*" \
+    2>/dev/null | wc -l | tr -d ' '
+}
+
+is_git_repo() {
+  git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1
+}
+
+git_status() {
+  if is_git_repo; then
+    git -C "$VAULT" status --porcelain=v1 --untracked-files=all
+  fi
+}
+
+git_dirty_count() {
+  if ! is_git_repo; then
+    echo 0
+    return
+  fi
+  git_status | wc -l | tr -d ' '
+}
+
+prompt_required() {
+  local message="$1"
+  if ! read -r -p "$message" PROMPT_REPLY; then
+    echo ""
+    echo "Update cancelled: confirmation is required."
+    exit 1
+  fi
+}
+
+create_safety_backup() {
+  local timestamp backup_root backup_dir item
+  timestamp=$(date '+%Y%m%d-%H%M%S')
+  backup_root="${KB_UPDATE_BACKUP_ROOT:-$(dirname "$VAULT")}"
+  backup_dir="$backup_root/$(basename "$VAULT").backup.$timestamp"
+
+  mkdir -p "$backup_dir/framework" "$backup_dir/git"
+
+  if [ -d "$VAULT/inbox" ]; then
+    cp -R "$VAULT/inbox" "$backup_dir/"
+  fi
+
+  for item in "${UPDATE_ITEMS[@]}"; do
+    if [ -e "$VAULT/$item" ]; then
+      cp -R "$VAULT/$item" "$backup_dir/framework/"
+    fi
+  done
+
+  if is_git_repo; then
+    git -C "$VAULT" status --porcelain=v1 --untracked-files=all > "$backup_dir/git/status.txt" || true
+    git -C "$VAULT" diff > "$backup_dir/git/unstaged.diff" || true
+    git -C "$VAULT" diff --cached > "$backup_dir/git/staged.diff" || true
+  fi
+
+  echo "Safety backup created:"
+  echo "  $backup_dir"
+}
+
+commit_git_changes() {
+  if ! is_git_repo; then
+    echo "This vault is not a git repository. Nothing to commit."
+    return 1
+  fi
+
+  prompt_required "Type 'commit' to commit current git changes before updating: "
+  if [ "$PROMPT_REPLY" != "commit" ]; then
+    echo "Commit cancelled."
+    return 1
+  fi
+
+  (
+    cd "$VAULT"
+    git add -A
+    if git diff --cached --quiet; then
+      echo "No git changes to commit."
+      exit 0
+    fi
+    git commit -m "kb: backup before update"
+  )
+}
+
+confirm_risky_continue() {
+  prompt_required "Type 'I UNDERSTAND DATA LOSS RISK' to continue without a backup: "
+  if [ "$PROMPT_REPLY" != "I UNDERSTAND DATA LOSS RISK" ]; then
+    echo "Update cancelled."
+    exit 0
+  fi
+}
+
+run_safety_preflight() {
+  local inbox_count dirty_count choice
+
+  while true; do
+    inbox_count=$(pending_inbox_count)
+    dirty_count=$(git_dirty_count)
+
+    if [ "$inbox_count" -eq 0 ] && [ "$dirty_count" -eq 0 ]; then
+      return
+    fi
+
+    echo ""
+    echo "Data safety check"
+    if [ "$inbox_count" -gt 0 ]; then
+      echo "  WARNING: inbox/ has $inbox_count pending file(s)."
+    fi
+    if [ "$dirty_count" -gt 0 ]; then
+      echo "  WARNING: git has $dirty_count uncommitted change(s)."
+    fi
+    if ! is_git_repo; then
+      echo "  NOTE: this vault is not a git repository; only file backups can protect local content."
+    fi
+    echo ""
+    echo "Safe update options:"
+    echo "  [1] Create safety backup and continue"
+    echo "  [2] Abort update (recommended)"
+    if [ "$dirty_count" -gt 0 ]; then
+      echo "  [3] Commit git changes, then re-run safety checks"
+    fi
+    echo "  [4] Continue anyway (risky)"
+    echo ""
+
+    prompt_required "Choose [1-4]: "
+    choice="$PROMPT_REPLY"
+
+    case "$choice" in
+      1)
+        prompt_required "Type 'backup' to create a safety backup and continue: "
+        if [ "$PROMPT_REPLY" != "backup" ]; then
+          echo "Backup cancelled."
+          continue
+        fi
+        create_safety_backup
+        return
+        ;;
+      2)
+        echo "Update cancelled."
+        exit 0
+        ;;
+      3)
+        if [ "$dirty_count" -eq 0 ]; then
+          echo "No git changes need committing."
+          continue
+        fi
+        commit_git_changes || true
+        ;;
+      4)
+        confirm_risky_continue
+        return
+        ;;
+      *)
+        echo "Invalid option."
+        ;;
+    esac
+  done
+}
 
 echo "KeyBrain Update"
 echo "  Local version: $LOCAL_VERSION"
 
 # Check latest release from GitHub; fall back to latest tag if a release has
 # not been published yet.
-LATEST=$(curl -s "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name"' | cut -d'"' -f4)
-if [ -z "$LATEST" ]; then
-  LATEST=$(curl -s "https://api.github.com/repos/$REPO/tags?per_page=1" | grep '"name"' | head -1 | cut -d'"' -f4)
+if [ -n "${KB_UPDATE_LATEST:-}" ]; then
+  LATEST="$KB_UPDATE_LATEST"
+else
+  LATEST=$(curl -s "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name"' | cut -d'"' -f4 || true)
+  if [ -z "$LATEST" ]; then
+    LATEST=$(curl -s "https://api.github.com/repos/$REPO/tags?per_page=1" | grep '"name"' | head -1 | cut -d'"' -f4 || true)
+  fi
 fi
 
 if [ -z "$LATEST" ]; then
@@ -37,9 +207,10 @@ echo "Update available: $LOCAL_VERSION → $LATEST"
 echo "This will update: bin/, setup/, templates/, CLAUDE.md, README.md, INSTALL-PROMPT.md"
 echo "This will NOT touch: raw/, wiki/, decisions/, inbox/, conversations/"
 echo ""
-read -r -p "Update now? [y/N]: " CONFIRM
+run_safety_preflight
 
-if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
+prompt_required "Type 'update' to update KeyBrain framework files: "
+if [ "$PROMPT_REPLY" != "update" ]; then
   echo "Update cancelled."
   exit 0
 fi
@@ -52,7 +223,7 @@ curl -sL "https://github.com/$REPO/archive/refs/tags/$LATEST.tar.gz" | tar xz -C
 SRC="$TMPDIR/keybrain-${LATEST#v}"
 
 # Update framework files only
-for item in bin setup templates CLAUDE.md README.md INSTALL-PROMPT.md CONTRIBUTING.md CHANGELOG.md requirements.txt; do
+for item in "${UPDATE_ITEMS[@]}"; do
   if [ -e "$SRC/$item" ]; then
     rm -rf "$VAULT/$item"
     cp -r "$SRC/$item" "$VAULT/$item"

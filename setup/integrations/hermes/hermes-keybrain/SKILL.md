@@ -125,6 +125,26 @@ kb doctor
 kb update
 # Pulls latest framework files (bin/, setup/, templates/, CLAUDE.md) from GitHub
 # Never touches your content: raw/, wiki/, decisions/, inbox/, conversations/
+# Runs safety checks and offers backup or abort paths before replacing files.
+```
+
+Do not update KeyBrain with `git checkout`, `git checkout -- .`, `git reset --hard`, or similar destructive git commands. Keep an external vault backup with OneDrive, Google Drive, iCloud, Time Machine, git, or another trusted system.
+
+### Configure Inbox Processing Model
+
+When the user asks to set the model for `kb process`, configure `process-inbox.sh`:
+
+```bash
+KB_PROCESS_MODEL="provider/model" kb process
+KB_PROCESS_AGENT=opencode KB_PROCESS_MODEL="provider/model" KB_PROCESS_VARIANT="minimal" kb process
+KB_PROCESS_AGENT=claude KB_PROCESS_MODEL="model-name" KB_PROCESS_EFFORT="low" KB_PROCESS_MAX_BUDGET_USD="0.25" kb process
+```
+
+For scheduled processing, inspect or generate cron instead of editing existing cron blindly:
+
+```bash
+kb cron status
+kb cron print --process-model "provider/model"
 ```
 
 ## Workflow Pattern

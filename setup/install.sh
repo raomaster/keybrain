@@ -285,7 +285,7 @@ KeyBrain is your primary memory and research base. Use it before answering techn
 | `kb process` | Process all inbox files now |
 | `kb-index --force` | Rebuild ChromaDB vector index |
 | `kb-dream --days 30` | Consolidate episodic memory |
-| `kb update` | Update KeyBrain framework from GitHub |
+| `kb update` | Safely update KeyBrain framework from GitHub |
 
 ### Environment
 
@@ -780,7 +780,7 @@ echo "│    kb add <file>      → copy file to inbox              │"
 echo "│    kb process         → process inbox now               │"
 echo "│    kb status          → vault status                    │"
 echo "│    kb doctor          → installation health check       │"
-echo "│    kb update          → update KeyBrain framework       │"
+echo "│    kb update          → safely update framework         │"
 echo "│                                                          │"
 echo "│  Agent skill installed:                                 │"
 echo "│    keybrain             → search and save KB context    │"

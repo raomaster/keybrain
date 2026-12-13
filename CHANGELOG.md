@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Safety preflight for `kb update`: pending inbox detection, dirty git detection, explicit backup/abort/commit/risky-continue choices, and typed confirmation before replacing framework files.
+- `AGENT_SAFETY.md` and safe update documentation for agents and users.
+- Inbox safety archives: `kb process` copies active inbox files to `inbox/.archive/<timestamp>/` before delegating processing.
+- User and agent warnings to keep external vault backups and avoid destructive update commands such as `git checkout` and `git reset --hard`.
+- KeyBrain skills now document how to set the model, variant, effort, and budget used by `kb process`.
+
+### Changed
+- `kb status` and inbox processing ignore `inbox/.archive/` so archived originals are not treated as pending work.
+- `.gitignore` now keeps active inbox content out of version control while preserving `inbox/.gitkeep`.
 
 ## [0.4.1] - 2026-06-16
 ### Added

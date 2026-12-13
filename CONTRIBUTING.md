@@ -38,6 +38,15 @@ Requirements:
 5. Add a CHANGELOG entry under `[Unreleased]`
 6. Submit PR with clear description of changes
 
+## Safety-sensitive changes
+
+Changes touching `kb update`, `process-inbox.sh`, git behavior, or `inbox/` handling must preserve user data by default.
+
+- Do not add destructive git commands such as `git reset --hard`
+- Keep active inbox files and `inbox/.archive/` out of pending-file counts unless they are intentionally active work
+- Add tests for dirty git state, pending inbox files, and cancellation paths
+- Update [AGENT_SAFETY.md](AGENT_SAFETY.md) when agent-facing safety rules change
+
 ## Code of Conduct
 
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Please read it before participating.

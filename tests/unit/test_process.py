@@ -82,6 +82,9 @@ def test_process_inbox_uses_opencode_by_default(tmp_path):
     assert opencode_log.exists()
     assert "run" in opencode_log.read_text()
     assert not (vault / "inbox" / "note.md").exists()
+    archived = list((vault / "inbox" / ".archive").glob("*/note.md"))
+    assert len(archived) == 1
+    assert archived[0].read_text() == "test"
 
 
 def test_process_inbox_can_use_claude_when_requested(tmp_path):

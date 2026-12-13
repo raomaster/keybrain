@@ -50,6 +50,19 @@ def test_kb_status_shows_count(tmp_path):
     assert result.returncode == 0
     assert "1" in result.stdout
 
+
+def test_kb_status_ignores_inbox_archive(tmp_path):
+    vault = tmp_path / "Knowledge"
+    vault.mkdir()
+    (vault / "inbox").mkdir()
+    (vault / "inbox" / "active.md").write_text("content")
+    archive = vault / "inbox" / ".archive" / "20260617-120000"
+    archive.mkdir(parents=True)
+    (archive / "old.md").write_text("archived")
+    result = run_kb(["status"], vault)
+    assert result.returncode == 0
+    assert "Inbox: 1 pending file(s)" in result.stdout
+
 def test_kb_no_args_shows_usage(tmp_path):
     vault = tmp_path / "Knowledge"
     vault.mkdir()
