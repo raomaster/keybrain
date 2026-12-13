@@ -1,0 +1,111 @@
+# Windows smoke test for KeyBrain's PowerShell scripts. Runs in CI under
+# PowerShell 7 (pwsh) and Windows PowerShell 5.1 (powershell). It never touches
+# the real profile or vault: everything happens in a temporary folder.
+#
+#   pwsh -NoProfile -File tests\windows\smoke.ps1
+param([string]$Python = "python")
+
+$ErrorActionPreference = "Continue"  # native stderr must not abort a check on 5.1
+$Repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$Shell = if ($PSVersionTable.PSEdition -eq "Core") { "pwsh" } else { "powershell" }
+$script:Failures = 0
+
+function Check {
+    param([string]$Name, [scriptblock]$Test)
+    try {
+        $ok = & $Test
+        if ($ok) { Write-Host "  PASS  $Name" } else { Write-Host "  FAIL  $Name"; $script:Failures++ }
+    } catch {
+        Write-Host "  FAIL  $Name : $_"
+        $script:Failures++
+    }
+}
+
+function Parse-Errors {
+    param([string]$Text)
+    $tokens = $null; $errors = $null
+    [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errors) | Out-Null
+    return $errors
+}
+
+Write-Host "KeyBrain Windows smoke test ($Shell $($PSVersionTable.PSVersion))"
+
+# 1. Every .ps1 in the repo parses in this PowerShell, read the way it reads them.
+foreach ($f in Get-ChildItem -Path $Repo -Recurse -Filter *.ps1 -File | Where-Object { $_.FullName -notmatch '\\\.git\\' }) {
+    $rel = $f.FullName.Substring($Repo.Length + 1)
+    Check "parses: $rel" {
+        $tokens = $null; $errors = $null
+        [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+        if ($errors) { $errors | ForEach-Object { Write-Host "        line $($_.Extent.StartLineNumber): $($_.Message)" } }
+        -not $errors
+    }
+}
+
+# 2. Build the kb.ps1 that install.ps1 writes, from its own template.
+$work = Join-Path ([IO.Path]::GetTempPath()) ("kb-smoke-" + [guid]::NewGuid().ToString("N"))
+$vault = Join-Path $work "Knowledge"
+New-Item -ItemType Directory -Path "$vault\inbox", "$vault\bin", "$vault\wiki" -Force | Out-Null
+Copy-Item "$Repo\bin\*" "$vault\bin\" -Recurse
+"0.0.0" | Out-File "$vault\VERSION" -Encoding ascii
+"# Nota`n`nHola desde Windows." | Out-File "$vault\wiki\nota.md" -Encoding utf8
+
+$install = Get-Content -Raw -Encoding UTF8 "$Repo\setup\install.ps1"
+$m = [regex]::Match($install, '(?s)\$kbScript = @"\r?\n(.*?)\r?\n"@')
+Check "install.ps1 has the kb.ps1 template" { $m.Success }
+$venvDir = Join-Path $work "venv"
+$chromadbDir = Join-Path $work "chromadb"
+$ProcessAgent = ""
+$generated = $ExecutionContext.InvokeCommand.ExpandString($m.Groups[1].Value)
+Check "generated kb.ps1 parses" { -not (Parse-Errors $generated) }
+$generatedPath = Join-Path $work "kb-generated.ps1"
+# Same encoding the installer uses (Out-File utf8: with BOM on 5.1).
+$generated | Out-File -FilePath $generatedPath -Encoding utf8
+
+# 3. A small venv so the Python-backed commands run.
+& $Python -m venv $venvDir
+if ($LASTEXITCODE -ne 0) { throw "could not create venv" }
+
+$env:KB_VAULT = $vault
+$env:KB_VENV = $venvDir
+$env:KB_CHROMADB = $chromadbDir
+
+foreach ($kb in @("$vault\bin\kb.ps1", $generatedPath)) {
+    $label = if ($kb -eq $generatedPath) { "installer kb.ps1" } else { "bin\kb.ps1" }
+    Get-ChildItem "$vault\inbox" -File | Remove-Item
+
+    $out = & $Shell -NoProfile -File $kb hola desde windows 2>&1 | Out-String
+    $saved = @(Get-ChildItem "$vault\inbox" -File -Filter *.md)
+    Check "$label saves a note" { $saved.Count -eq 1 -and $out -match "Saved to inbox" }
+    Check "$label note text" { $saved.Count -eq 1 -and (Get-Content -Raw $saved[0].FullName) -match "hola desde windows" }
+
+    New-Item -ItemType Directory -Path "$vault\inbox\.archive\run1" -Force | Out-Null
+    "done" | Out-File "$vault\inbox\.archive\run1\old.md"
+    $out = & $Shell -NoProfile -File $kb status 2>&1 | Out-String
+    Check "$label status counts 1 (archive skipped)" { $out -match "Inbox: 1 pending" }
+    Remove-Item -Recurse -Force "$vault\inbox\.archive"
+
+    $out = & $Shell -NoProfile -File $kb status --json 2>&1 | Out-String
+    Check "$label status --json" {
+        $j = $out | ConvertFrom-Json
+        $j.inbox.pending -eq 1
+    }
+
+    $out = & $Shell -NoProfile -File $kb get-note wiki/nota.md 2>&1 | Out-String
+    Check "$label get-note" { $out -match "Hola desde Windows" }
+
+    $src = Join-Path $work "adjunto.txt"
+    "adjunto" | Out-File $src -Encoding utf8
+    $out = & $Shell -NoProfile -File $kb add $src 2>&1 | Out-String
+    Check "$label add" { (Test-Path "$vault\inbox\adjunto.txt") -and $out -match "Added" }
+    Remove-Item "$vault\inbox\adjunto.txt"
+
+    & $Shell -NoProfile -File $kb 2>&1 | Out-Null
+    Check "$label without arguments exits 1" { $LASTEXITCODE -eq 1 }
+}
+
+Remove-Item -Recurse -Force $work
+if ($script:Failures -gt 0) {
+    Write-Host "$script:Failures check(s) failed."
+    exit 1
+}
+Write-Host "All checks passed."
