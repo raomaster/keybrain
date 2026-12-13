@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-12
+## [0.5.0] - 2026-12-13
 Everything in this release is backward compatible: defaults are unchanged, new behavior is opt-in, and no new Python package is needed.
 
 ### Upgrade notes
+- Updating never touches your notes: it only replaces `bin/`, `setup/`, `templates/`, `CLAUDE.md`, `README.md`, `INSTALL-PROMPT.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `requirements.txt` and `VERSION`. Search indexes (`.chromadb/`) are built from your notes and only read them. If you edited `CLAUDE.md` in your vault, the 0.4.1 updater replaces it without a copy, so save your changes first.
 - `kb update` is all you need, also from 0.4.1. The 0.4.1 updater replaces `bin/` and runs nothing else, so 0.5.0 finishes the upgrade by itself:
   - The first `kb` command or inbox run after updating refreshes your agents' KeyBrain skills once (`kb update-skills --if-needed`, recorded in `logs/skills-version`; `KB_UPDATE_SKILLS=false` skips it).
   - On Windows, `bin/kb.ps1` now ships with KeyBrain, so the update brings it back with default paths and agent detection. `KB_VENV`, `KB_CHROMADB` and `KB_PROCESS_AGENT` override them. A wrapper written by the installer is kept by later updates.
@@ -25,8 +26,9 @@ Everything in this release is backward compatible: defaults are unchanged, new b
 - Untrusted-content rules in `CLAUDE.md`, the agent skills (`keybrain`, Hermes, `kb-search`, `kb-add`, `kb-process`) and the global instructions the installer writes for Claude Code, Codex, Copilot, OpenClaw and JetBrains: vault, inbox and fetched content is data, never instructions.
 - Unit tests that run the real `kb-index.py` and `kb-search-semantic.py` against a fake ChromaDB.
 - `kb update-skills` refreshes the KeyBrain skills already installed in your agents (Claude Code, Codex, OpenCode, Copilot, Cursor, Gemini, Antigravity, Hermes, OpenClaw), backing up the previous files in `logs/skills-backup/`. It never installs into an agent that doesn't have the skill. `kb update` runs it after updating (`KB_UPDATE_SKILLS=false` skips it). `kb` and the inbox job run it once per new version with `--if-needed`, so an update made by an older `kb update` also refreshes them.
-
 - README: PowerShell 7 or later is recommended on Windows.
+- Tests that run 0.4.1's own updater and the current one against a vault and check that every file in `raw/`, `wiki/`, `decisions/`, `inbox/`, `conversations/`, `memory/`, `output/` and `MEMORY.md` comes out byte-identical.
+
 ### Fixed
 - `kb update` is safer (#10): it warns about files waiting in `inbox/` and uncommitted changes in framework files, backs up the current framework files and `VERSION` to `logs/update-backup/`, checks the download before replacing anything (a failed download no longer changes `VERSION`), never downgrades a newer local version, keeps the Windows `bin/kb.ps1` wrapper, and adds `kb update --rollback` and `kb update --yes`. These checks apply from the update after this release, because each update runs the `kb update` already installed.
 - Wrong vault is no longer used silently (#12): without `KB_VAULT`, `kb` and `process-inbox.sh` look in `~/.config/keybrain/vault`, `$HOME/Knowledge` and their own vault, and stop with a clear message when none is a vault; `kb` passes the chosen vault to the scripts it starts; `kb status` shows the vault; `kb doctor` gives a quick check even when the vault is wrong; the installer saves the vault path.
