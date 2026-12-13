@@ -12,6 +12,7 @@
 #   kb update --rollback   → undo the last update (framework files only)
 #   kb update-skills       → refresh the KeyBrain skills installed in your agents
 #   kb eval                → measure search quality on eval/questions.json
+#   kb hermes-memory       → KeyBrain as Hermes' memory provider (off by default)
 #
 # Configuration:
 #   KB_VAULT env var sets the vault path. Without it, kb looks in this order:
@@ -194,6 +195,13 @@ case "${1:-}" in
     exec "$(kb_python)" "$VAULT/bin/kb_cli.py" get-note "$@"
     ;;
 
+  hermes-memory)
+    shift
+    require_vault
+    require_script kb_hermes_memory.py
+    exec "$(kb_python)" "$VAULT/bin/kb_hermes_memory.py" "$@"
+    ;;
+
   cron)
     shift
     require_vault
@@ -249,6 +257,7 @@ case "${1:-}" in
       echo "  kb process         → process inbox now"
       echo "  kb status          → vault status (--json for agents)"
       echo "  kb get-note <path> → print a note (--max-tokens N, --json)"
+      echo "  kb hermes-memory   → KeyBrain as Hermes memory (status | on | off; off by default)"
       echo "  kb cron status     → inspect process/dream cron jobs"
       echo "  kb doctor          → check installation health"
       echo "  kb update          → update KeyBrain framework"

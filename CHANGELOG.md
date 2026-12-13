@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb status --json`: the vault status as JSON for agents (version, vault, pending inbox, archived inbox runs, last commit, search index, processing agent). Plain `kb status` is unchanged.
 - `kb get-note <path>`: prints one note of the vault, with `--max-tokens N` to cut it to a budget and `--json` for path, title, size and content. It reads only `.md` files inside the vault. The logic lives in `bin/kb_cli.py` (standard library only).
 - `kb doctor --fix`: before checking, creates missing vault folders and an empty `wiki/_index.md`, and makes KeyBrain's own commands executable again. It never deletes, overwrites or moves a file, and never touches crontab, git or the search index. Plain `kb doctor` still changes nothing.
+- Hermes memory provider (off by default): before each message, Hermes can receive the most relevant notes of the vault, within a token budget. It only reads the vault. `kb hermes-memory on` explains the costs, asks, and then selects it in Hermes; `kb hermes-memory off` gives Hermes back its previous memory provider. `KB_HERMES_MEMORY=on|off` overrides the switch. The installer asks about it; `kb update` only copies its files where the Hermes skill is installed and never turns it on.
 - `SECURITY.md`: how to report a security problem and the threat model (untrusted inbox content, agent permissions, updates, installer).
 
 ### Fixed

@@ -10,6 +10,7 @@ def run(home, *args):
     env = os.environ.copy()
     env["KB_VAULT"] = str(REPO_ROOT)  # setup/ from this checkout is the source
     env["KB_SKILLS_HOME"] = str(home)
+    env.pop("HERMES_HOME", None)
     try:
         return subprocess.run(
             ["bash", str(REPO_ROOT / "bin/kb-update-skills"), *args],
@@ -104,3 +105,68 @@ def test_kb_update_skills_subcommand(tmp_path):
                             capture_output=True, text=True, env=env)
     assert result.returncode == 0
     assert "Refreshing installed KeyBrain skills" in result.stdout
+
+
+PROVIDER_SRC = REPO_ROOT / "setup/integrations/hermes/memory-provider/keybrain"
+
+
+def test_adds_hermes_memory_provider_off_where_hermes_skill_is(tmp_path):
+    home = tmp_path / "home"
+    install_old(home / ".hermes/skills/keybrain/hermes-keybrain/SKILL.md")
+    try:
+        result = run(home)
+        assert result.returncode == 0, result.stderr
+        plugin = home / ".hermes/plugins/keybrain"
+        assert (plugin / "__init__.py").read_text() == (PROVIDER_SRC / "__init__.py").read_text()
+        assert "off until you run 'kb hermes-memory on'" in result.stdout
+        # Copying the files never selects it in Hermes.
+        assert not (home / ".hermes/config.yaml").exists()
+        assert not (home / ".config/keybrain/hermes-memory").exists()
+    finally:
+        cleanup_backups()
+
+
+def test_no_hermes_memory_provider_without_hermes_skill(tmp_path):
+    home = tmp_path / "home"
+    (home / ".hermes").mkdir(parents=True)
+    result = run(home)
+    assert result.returncode == 0
+    assert not (home / ".hermes/plugins").exists()
+
+
+def test_refreshes_older_hermes_memory_provider_with_backup(tmp_path):
+    home = tmp_path / "home"
+    install_old(home / ".hermes/skills/keybrain/hermes-keybrain/SKILL.md")
+    plugin = home / ".hermes/plugins/keybrain"
+    install_old(plugin / "__init__.py", text="class KeyBrainMemoryProvider: old")
+    try:
+        result = run(home)
+        assert result.returncode == 0, result.stderr
+        assert (plugin / "__init__.py").read_text() == (PROVIDER_SRC / "__init__.py").read_text()
+        backups = list((REPO_ROOT / "logs/skills-backup").rglob("hermes-plugins/keybrain/__init__.py"))
+        assert any("old" in b.read_text() for b in backups)
+    finally:
+        cleanup_backups()
+
+
+def test_leaves_a_foreign_hermes_plugin_named_keybrain(tmp_path):
+    home = tmp_path / "home"
+    install_old(home / ".hermes/skills/keybrain/hermes-keybrain/SKILL.md")
+    foreign = home / ".hermes/plugins/keybrain/__init__.py"
+    install_old(foreign, text="someone else's plugin")
+    try:
+        result = run(home)
+        assert result.returncode == 0
+        assert foreign.read_text() == "someone else's plugin"
+        assert "skip (not KeyBrain's memory provider)" in result.stdout
+    finally:
+        cleanup_backups()
+
+
+def test_dry_run_does_not_add_hermes_memory_provider(tmp_path):
+    home = tmp_path / "home"
+    install_old(home / ".hermes/skills/keybrain/hermes-keybrain/SKILL.md")
+    result = run(home, "--dry-run")
+    assert result.returncode == 0
+    assert "would add (off)" in result.stdout
+    assert not (home / ".hermes/plugins").exists()

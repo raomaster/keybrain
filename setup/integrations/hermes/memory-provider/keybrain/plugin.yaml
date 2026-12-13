@@ -1,0 +1,4 @@
+name: keybrain
+version: 1.0.0
+kind: exclusive
+description: "Recall from your local KeyBrain vault before each message (read-only). Off until you run: kb hermes-memory on"

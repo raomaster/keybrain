@@ -253,6 +253,21 @@ install_hermes_skills() {
   fi
 }
 
+# install_hermes_memory_provider <src_dir> <hermes_home>
+# Copies KeyBrain's memory provider into Hermes' plugin folder. It stays off:
+# Hermes loads it only after `kb hermes-memory on`.
+install_hermes_memory_provider() {
+  local src="$1" dest="$2/plugins/keybrain"
+  [ -f "$src/__init__.py" ] || return 0
+  if [ -e "$dest" ] && ! grep -q "KeyBrainMemoryProvider" "$dest/__init__.py" 2>/dev/null; then
+    warn "Leaving $dest alone: it is not KeyBrain's memory provider."
+    return 0
+  fi
+  mkdir -p "$dest"
+  cp -R "$src/." "$dest/"
+  log "Hermes memory provider files installed (off): $dest"
+}
+
 configure_hermes_soul_md() {
   local soul_md="$1"
   mkdir -p "$(dirname "$soul_md")"
@@ -717,6 +732,17 @@ if [ "$HERMES_DETECTED" = true ]; then
     install_hermes_skills "$HERMES_SKILLS_SRC" "$HOME/.hermes/skills/keybrain"
   fi
   configure_hermes_soul_md "$HOME/.hermes/SOUL.md"
+  install_hermes_memory_provider "$VAULT_DIR/setup/integrations/hermes/memory-provider/keybrain" \
+    "${HERMES_HOME:-$HOME/.hermes}"
+  # Optional and off by default: ask only when someone can answer.
+  if [ "$NON_INTERACTIVE" = false ] && [ -t 0 ] && [ -f "$VAULT_DIR/bin/kb_hermes_memory.py" ]; then
+    echo ""
+    KB_VAULT="$VAULT_DIR" KB_VENV="$VENV_DIR" KB_CHROMADB="$CHROMADB_DIR" \
+      python3 "$VAULT_DIR/bin/kb_hermes_memory.py" on \
+      || warn "KeyBrain memory for Hermes was not turned on. You can do it later: kb hermes-memory on"
+  else
+    log "KeyBrain memory for Hermes is off. To try it later: kb hermes-memory on"
+  fi
 else
   log "Hermes not detected, skipping."
 fi

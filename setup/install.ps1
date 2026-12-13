@@ -221,6 +221,10 @@ switch (`$Command) {
         & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_cli.py" get-note @KbArgs
         exit `$LASTEXITCODE
     }
+    "hermes-memory" {
+        & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_hermes_memory.py" @KbArgs
+        exit `$LASTEXITCODE
+    }
     "cron" {
         bash "`$VAULT\bin\kb-cron" @KbArgs
     }

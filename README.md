@@ -112,6 +112,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
 | `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
+| `kb hermes-memory` | KeyBrain as Hermes' memory provider: `status`, `on` (explains the costs and asks first) or `off`. Off by default |
 | `kb open` | Open vault in file manager |
 
 ### Agent skill
@@ -158,6 +159,26 @@ KeyBrain works with any AI agent via [agentskills.io](https://agentskills.io). T
 | Claude.ai Projects | Copy-paste SKILL.md to Project instructions |
 
 Hermes and OpenClaw use dedicated integration paths because their skill and memory models need agent-specific setup.
+
+### Hermes memory provider (optional, off by default)
+
+KeyBrain can also be Hermes' memory provider: before each message, Hermes
+gets the few most relevant notes from your vault. It only reads the vault.
+The installer copies its files into `~/.hermes/plugins/keybrain/` and asks
+whether to turn it on; `kb update` keeps the files current and never turns it on.
+
+```bash
+kb hermes-memory          # is it on?
+kb hermes-memory on       # explains what changes and asks before doing it
+kb hermes-memory off      # turns it off and gives Hermes back its previous memory
+```
+
+Hermes allows one external memory provider at a time; `on` tells you if
+another one is selected and asks before replacing it. Each message then
+carries up to about 800 tokens of notes, which go to your model provider with
+the message. `KB_HERMES_MEMORY=on|off` overrides the switch, and the budget,
+number of notes, minimum relevance and timeout can be changed; see
+[`setup/integrations/hermes/memory-provider/keybrain/README.md`](setup/integrations/hermes/memory-provider/keybrain/README.md).
 
 ## Configuration
 
