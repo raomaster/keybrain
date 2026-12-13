@@ -94,7 +94,7 @@ builtin_doctor() {
   for f in CLAUDE.md bin/process-inbox.sh bin/kb-doctor bin/kb-index.py; do
     if [ -f "$VAULT/$f" ]; then echo "  ok      $f"; else echo "  missing $f"; fi
   done
-  count=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
+  count=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$VAULT/inbox/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
   echo "  Inbox: $count pending file(s)"
   if command -v "$agent" >/dev/null 2>&1; then
     echo "  Agent: $agent found at $(command -v "$agent")"
@@ -163,7 +163,7 @@ case "${1:-}" in
   status)
     require_vault
     echo "Vault: $VAULT"
-    count=$(find "$INBOX" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
+    count=$(find "$INBOX" -type f ! -name '.gitkeep' ! -path "$INBOX/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
     echo "Inbox: $count pending file(s)"
     echo "Last commit: $(cd "$VAULT" && git log -1 --format='%ar — %s' 2>/dev/null || echo 'no commits')"
     ;;

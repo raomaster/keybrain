@@ -129,6 +129,18 @@ def test_warns_about_pending_inbox_and_cancel_keeps_files(tmp_path):
     assert (vault / "VERSION").read_text().strip() == "0.4.1"
 
 
+def test_inbox_archive_is_not_counted_as_pending(tmp_path):
+    vault = make_vault(tmp_path / "Knowledge")
+    old = vault / "inbox" / ".archive" / "20260101-000000"
+    old.mkdir(parents=True)
+    (old / "old.md").write_text("archived")
+    api, archive = make_release(tmp_path)
+    r = run_update(vault, api, archive, stdin="n\n")
+    assert r.returncode == 0
+    assert "waiting in inbox/" not in r.stdout
+    assert (old / "old.md").read_text() == "archived"
+
+
 def test_warns_about_uncommitted_framework_changes(tmp_path):
     vault = make_vault(tmp_path / "Knowledge")
     for cmd in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "T"],

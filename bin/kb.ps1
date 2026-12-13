@@ -41,7 +41,8 @@ switch ($Command) {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-search-semantic.py" @KbArgs
     }
     "status" {
-        $count = (Get-ChildItem $INBOX -File | Where-Object Name -ne ".gitkeep").Count
+        $archivePath = Join-Path $INBOX ".archive"
+        $count = (Get-ChildItem $INBOX -File -Recurse | Where-Object { $_.Name -ne ".gitkeep" -and $_.FullName -notlike "$archivePath*" }).Count
         Write-Host "Inbox: $count pending file(s)"
         Push-Location $VAULT; $last = git log -1 --format="%ar - %s" 2>$null; Pop-Location
         Write-Host "Last commit: $last"

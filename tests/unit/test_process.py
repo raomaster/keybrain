@@ -83,6 +83,9 @@ def test_process_inbox_uses_opencode_by_default(tmp_path):
     assert opencode_log.exists()
     assert "run" in opencode_log.read_text()
     assert not (vault / "inbox" / "note.md").exists()
+    archived = list((vault / "inbox" / ".archive").glob("*/note.md"))
+    assert len(archived) == 1
+    assert archived[0].read_text() == "test"
 
 
 def test_process_inbox_can_use_claude_when_requested(tmp_path):
@@ -283,7 +286,7 @@ def test_claude_is_not_passed_cwd_and_runs_in_vault(tmp_path):
     assert "Read,Write,Edit,Bash,Glob,Grep,WebFetch" in args
     assert f"CWD={vault}" in args
     # Prompt arrives on stdin, never as an argument that --allowedTools could swallow.
-    assert any(a.startswith("STDIN=Process the files in inbox/") for a in args)
+    assert any(a.startswith("STDIN=Process the active files in inbox/") for a in args)
     assert not any(a.startswith("Process the files") for a in args)
 
 
@@ -403,7 +406,9 @@ def test_safe_profile_archives_processed_inbox_files(tmp_path):
     result = _run_process(vault, fake_bin, tmp_path,
                           KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
     assert result.returncode == 0, result.stderr
-    assert sorted(p.name for p in (vault / "inbox").rglob("*") if p.is_file()) == [".gitkeep"]
+    active = [p for p in (vault / "inbox").rglob("*")
+              if p.is_file() and ".archive" not in p.relative_to(vault / "inbox").parts]
+    assert sorted(p.name for p in active) == [".gitkeep"]
     archived = sorted(str(p.relative_to(vault / "logs" / "inbox-processed"))
                       for p in (vault / "logs" / "inbox-processed").rglob("*") if p.is_file())
     assert len(archived) == 2
@@ -420,3 +425,73 @@ def test_safe_profile_keeps_inbox_when_agent_fails(tmp_path):
                           KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
     assert result.returncode == 2
     assert (vault / "inbox" / "note.md").exists()
+
+
+# ── Inbox copy before processing (inbox/.archive/) ──────────────────────────
+
+def test_inbox_copy_keeps_original_even_if_agent_rewrites_it(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    (vault / "inbox" / "sub").mkdir()
+    (vault / "inbox" / "sub" / "clip.md").write_text("clip")
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "claude").write_text(
+        "#!/usr/bin/env bash\ncat >/dev/null\n"
+        "echo broken > \"$KB_VAULT/inbox/note.md\"\nrm -f \"$KB_VAULT/inbox/sub/clip.md\"\n")
+    (fake_bin / "claude").chmod(0o755)
+    result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_AGENT="claude")
+    assert result.returncode == 0, result.stderr
+    runs = list((vault / "inbox" / ".archive").iterdir())
+    assert len(runs) == 1
+    assert (runs[0] / "note.md").read_text() == "test"
+    assert (runs[0] / "sub" / "clip.md").read_text() == "clip"
+
+
+def test_archive_is_not_pending_work_and_is_not_copied_again(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    old = vault / "inbox" / ".archive" / "20260101-000000"
+    old.mkdir(parents=True)
+    (old / "old.md").write_text("old")
+    fake_bin, log = _fake_agent(tmp_path, "claude")
+    result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_AGENT="claude")
+    assert result.returncode == 0, result.stderr
+    assert "Processing 1 file(s)" in (vault / "logs" / "process.log").read_text()
+    assert "inbox/.archive/" in log.read_text()  # the prompt tells the agent to ignore it
+    runs = sorted(p.name for p in (vault / "inbox" / ".archive").iterdir())
+    assert len(runs) == 2
+    new = [r for r in runs if r != "20260101-000000"][0]
+    copied = sorted(p.name for p in (vault / "inbox" / ".archive" / new).rglob("*") if p.is_file())
+    assert copied == ["note.md"]
+    assert (old / "old.md").read_text() == "old"
+
+
+def test_only_archive_left_means_nothing_to_process(tmp_path):
+    vault = tmp_path / "Knowledge"
+    old = vault / "inbox" / ".archive" / "20260101-000000"
+    old.mkdir(parents=True)
+    (vault / "logs").mkdir()
+    (old / "old.md").write_text("old")
+    fake_bin, log = _fake_agent(tmp_path, "claude")
+    result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_AGENT="claude")
+    assert result.returncode == 0
+    assert not log.exists()
+
+
+def test_inbox_copy_can_be_turned_off(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, _ = _fake_agent(tmp_path, "claude")
+    result = _run_process(vault, fake_bin, tmp_path,
+                          KB_PROCESS_AGENT="claude", KB_PROCESS_ARCHIVE="false")
+    assert result.returncode == 0, result.stderr
+    assert not (vault / "inbox" / ".archive").exists()
+
+
+def test_safe_profile_leaves_archive_in_place(tmp_path):
+    vault = _vault_with_note(tmp_path)
+    fake_bin, _ = _fake_agent(tmp_path, "claude", deletes=False)
+    result = _run_process(vault, fake_bin, tmp_path,
+                          KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
+    assert result.returncode == 0, result.stderr
+    assert list((vault / "inbox" / ".archive").glob("*/note.md"))
+    moved = [p for p in (vault / "logs" / "inbox-processed").rglob("*") if p.is_file()]
+    assert [p.name for p in moved] == ["note.md"]

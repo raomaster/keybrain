@@ -113,7 +113,7 @@ if version_gt "$LOCAL_VERSION" "$LATEST_CLEAN"; then
 fi
 
 # Things worth knowing before files are replaced.
-PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' 2>/dev/null | wc -l | tr -d ' ')
+PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$VAULT/inbox/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
 LOCAL_CHANGES=""
 if git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   LOCAL_CHANGES=$(git -C "$VAULT" status --porcelain -- "${ITEMS[@]}" 2>/dev/null || true)

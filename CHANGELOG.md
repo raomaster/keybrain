@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `kb process` copies the inbox files to `inbox/.archive/<timestamp>/` before handing them to the agent, so a file the agent deletes or rewrites by mistake can be recovered. On by default; `KB_PROCESS_ARCHIVE=false` turns it off. `kb status`, `kb update`, the agent prompts, `CLAUDE.md`, the skills and the search index ignore `inbox/.archive/`. Old copies are not deleted automatically.
+- `AGENT_SAFETY.md` and `docs/use-cases/08-safe-updates.md`: what an update changes, how to undo it, and why agents must never update a vault with `git checkout` or `git reset --hard`.
+- Backup and no-destructive-git rules in `CLAUDE.md`, the `keybrain` and Hermes skills, and the README.
+- The `keybrain` and Hermes skills explain how to set the model, variant, effort and budget used by `kb process`.
+
+### Changed
+- `docs/use-cases/07-update-keybrain.md` describes the update as it works since 0.5.0: warnings, automatic backup and `kb update --rollback`.
+- The repository's `.gitignore` keeps inbox content out of the KeyBrain repo itself, except `inbox/.gitkeep`. `kb update` never copies `.gitignore`, so installed vaults are not affected.
 
 ## [0.5.0] - 2026-12-13
 Everything in this release is backward compatible: defaults are unchanged, new behavior is opt-in, and no new Python package is needed.

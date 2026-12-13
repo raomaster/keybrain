@@ -8,6 +8,11 @@ __pycache__/
 # ChromaDB
 .chromadb/
 
+# KeyBrain inbox content is user data, not framework code.
+# Keep only the placeholder so installed vaults start with the directory.
+inbox/*
+!inbox/.gitkeep
+
 # OS
 .DS_Store
 Thumbs.db

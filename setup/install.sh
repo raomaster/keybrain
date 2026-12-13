@@ -289,7 +289,7 @@ KeyBrain is your primary memory and research base. Use it before answering techn
 | `kb process` | Process all inbox files now |
 | `kb-index --force` | Rebuild ChromaDB vector index |
 | `kb-dream --days 30` | Consolidate episodic memory |
-| `kb update` | Update KeyBrain framework from GitHub |
+| `kb update` | Safely update KeyBrain framework from GitHub |
 
 ### Environment
 

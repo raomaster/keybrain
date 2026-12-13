@@ -162,3 +162,12 @@ def test_search_without_index_fails_cleanly(tmp_path):
     result = run("kb-search-semantic.py", ["anything"], vault)
     assert result.returncode == 1
     assert "ChromaDB not initialized" in result.stdout
+
+
+def test_index_skips_inbox_archive_copies(tmp_path):
+    vault = make_vault(tmp_path)
+    write(vault, "inbox/pending.md", "A pending inbox note about vector search.\n\n" + LONG)
+    write(vault, "inbox/.archive/20260101-000000/rag.md", "Archived copy of the RAG note.\n\n" + LONG)
+    result = run("kb-index.py", [], vault)
+    assert result.returncode == 0, result.stderr
+    assert "Indexed: 3 new" in result.stdout
