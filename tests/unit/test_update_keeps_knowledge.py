@@ -102,8 +102,9 @@ def fake_curl(tmp_path, tag, tarball):
 def test_041_updater_to_this_release_keeps_knowledge_identical(tmp_path):
     vault = make_vault(tmp_path / "Knowledge")
     before = fingerprint(vault)
-    _, tarball = make_release_tarball(tmp_path)
-    bindir = fake_curl(tmp_path, "v0.5.0", tarball)
+    tag = "v" + (REPO_ROOT / "VERSION").read_text().strip()
+    _, tarball = make_release_tarball(tmp_path, tag=tag)
+    bindir = fake_curl(tmp_path, tag, tarball)
     env = os.environ.copy()
     env.update(KB_VAULT=str(vault), PATH=f"{bindir}:{env['PATH']}",
                HOME=str(tmp_path / "home"), KB_UPDATE_SKILLS="false")

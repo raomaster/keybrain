@@ -2,7 +2,7 @@
 
 **Persistent memory and research base for AI coding agents. Local-first, open source, yours.**
 
-[Install](#install) · [How it works](#how-it-works) · [Commands](#commands) · [Docs](docs/use-cases/) · [Contributing](CONTRIBUTING.md)
+[Install](#install) · [How it works](#how-it-works) · [Commands](#commands) · [Docs](docs/use-cases/) · [Safe updates](docs/use-cases/08-safe-updates.md) · [Contributing](CONTRIBUTING.md)
 
 ---
 
@@ -88,6 +88,12 @@ You                          AI Agent
  │  → ChromaDB (milliseconds)  │
 ```
 
+## Safety Warning
+
+KeyBrain vaults contain user-owned `.md` files in `decisions/`, `raw/`, `wiki/`, `conversations/`, and `inbox/`. Keep an external backup of your vault with OneDrive, Google Drive, iCloud, Time Machine, git, or another system you trust.
+
+Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead: it replaces only framework files and keeps a copy of them. See [Agent Safety](AGENT_SAFETY.md).
+
 ## Commands
 
 | Command | What it does |
@@ -165,6 +171,7 @@ Hermes and OpenClaw use dedicated integration paths because their skill and memo
 | `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
 | `KB_EMBED_MODEL` | `default` | `multilingual-e5-small` uses a multilingual model in its own index (see below); also read from `~/.config/keybrain/embed-model` |
 | `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `logs/inbox-processed/` instead of deleted |
+| `KB_PROCESS_ARCHIVE` | `true` | Before the agent runs, copy the inbox files to `inbox/.archive/<timestamp>/` so a file the agent deletes or rewrites by mistake can be recovered. `false` turns it off. The copies are not processed or indexed; delete old ones when you no longer need them |
 | `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |
 
 ```bash
@@ -269,6 +276,7 @@ For other agents (Copilot, Cursor, Codex): create the file manually and add an i
 ```
 vault/
 ├── inbox/           ← Entry zone (you add files here)
+│   └── .archive/    ← Copies kept by kb process before processing
 ├── raw/articles/    ← Processed articles
 ├── raw/courses/     ← Course notes
 ├── raw/research/    ← Papers and research

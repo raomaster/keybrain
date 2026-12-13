@@ -32,11 +32,15 @@ STATE_FILE = DB_PATH / "index_state.json"
 SKIP_DIRS = {".git", ".obsidian", ".venv", ".chromadb", "logs", "bin", "setup", "templates"}
 SKIP_FILES = {"INSTALL-PROMPT.md"}
 EXCLUDED_PATHS = {"memory", "MEMORY.md"}
+# Safety copies kept by kb process; the processed notes are indexed instead.
+EXCLUDED_PREFIXES = {("inbox", ".archive")}
 
 
 def should_index(path: Path, vault_root: Path) -> bool:
     rel = path.relative_to(vault_root)
     if rel.parts[0] in EXCLUDED_PATHS:
+        return False
+    if any(rel.parts[:len(p)] == p for p in EXCLUDED_PREFIXES):
         return False
     return True
 

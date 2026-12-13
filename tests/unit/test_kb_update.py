@@ -1,4 +1,5 @@
 """kb update: checks before replacing files, backup and rollback (issue #10)."""
+import pytest
 import os
 import shutil
 import subprocess
@@ -127,6 +128,19 @@ def test_warns_about_pending_inbox_and_cancel_keeps_files(tmp_path):
     assert "1 file(s) are waiting in inbox/" in r.stdout
     assert "Update cancelled." in r.stdout
     assert (vault / "VERSION").read_text().strip() == "0.4.1"
+
+
+@pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
+def test_inbox_archive_is_not_counted_as_pending(tmp_path, vault_name):
+    vault = make_vault(tmp_path / vault_name)
+    old = vault / "inbox" / ".archive" / "20260101-000000"
+    old.mkdir(parents=True)
+    (old / "old.md").write_text("archived")
+    api, archive = make_release(tmp_path)
+    r = run_update(vault, api, archive, stdin="n\n")
+    assert r.returncode == 0
+    assert "waiting in inbox/" not in r.stdout
+    assert (old / "old.md").read_text() == "archived"
 
 
 def test_warns_about_uncommitted_framework_changes(tmp_path):
