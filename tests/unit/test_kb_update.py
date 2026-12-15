@@ -169,3 +169,76 @@ def test_same_version_is_up_to_date(tmp_path):
     r = run_update(vault, api, archive)
     assert r.returncode == 0
     assert "Already up to date." in r.stdout
+
+
+def test_update_to_a_given_release_goes_back_and_keeps_backup(tmp_path):
+    # A vault updated by a KeyBrain older than 0.5.0 has no backup; going back
+    # means installing that release again.
+    vault = make_vault(tmp_path / "Knowledge", version="0.5.1")
+    api, archive = make_release(tmp_path, tag="v0.4.1")
+    shutil.rmtree(api)  # the latest-release lookup isn't needed
+    r = run_update(vault, api, archive, "--to", "0.4.1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (vault / "VERSION").read_text().strip() == "0.4.1"
+    assert (vault / "CLAUDE.md").read_text() == "new rules\n"
+    assert (vault / "wiki" / "nota.md").read_text() == "mi nota\n"
+    backups = list((vault / "logs" / "update-backup").iterdir())
+    assert len(backups) == 1
+    assert (backups[0] / "VERSION").read_text().strip() == "0.5.1"
+
+
+def test_update_to_cancel_keeps_files(tmp_path):
+    vault = make_vault(tmp_path / "Knowledge", version="0.5.1")
+    api, archive = make_release(tmp_path, tag="v0.4.1")
+    r = run_update(vault, api, archive, "--to", "v0.4.1", stdin="n\n")
+    assert r.returncode == 0
+    assert "cancelled" in r.stdout
+    assert (vault / "VERSION").read_text().strip() == "0.5.1"
+    assert (vault / "CLAUDE.md").read_text() == "old rules\n"
+
+
+@pytest.mark.parametrize("bad", ["", "latest", "0.4.1;rm", "../0.4.1"])
+def test_update_to_rejects_bad_version(tmp_path, bad):
+    vault = make_vault(tmp_path / "Knowledge", version="0.5.1")
+    api, archive = make_release(tmp_path, tag="v0.4.1")
+    args = ["--to", bad] if bad else ["--to"]
+    r = run_update(vault, api, archive, *args)
+    assert r.returncode == 1
+    assert (vault / "VERSION").read_text().strip() == "0.5.1"
+    assert (vault / "CLAUDE.md").read_text() == "old rules\n"
+
+
+def test_rollback_without_backup_explains_how_to_go_back(tmp_path):
+    vault = make_vault(tmp_path / "Knowledge")
+    api, archive = make_release(tmp_path)
+    r = run_update(vault, api, archive, "--rollback")
+    assert r.returncode == 1
+    assert "kb update --to" in r.stdout
+
+
+def test_rollback_without_backup_suggests_version_from_git(tmp_path):
+    vault = make_vault(tmp_path / "Knowledge", version="0.4.1")
+    git = ["git", "-C", str(vault), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(git[:3] + ["init", "-q"], check=True)
+    subprocess.run(git + ["add", "VERSION"], check=True)
+    subprocess.run(git + ["commit", "-qm", "v"], check=True)
+    (vault / "VERSION").write_text("0.5.1\n")  # an old kb update replaced it
+    api, archive = make_release(tmp_path)
+    r = run_update(vault, api, archive, "--rollback")
+    assert r.returncode == 1
+    assert "kb update --to 0.4.1" in r.stdout
+
+
+def test_going_back_to_a_release_without_rollback_gives_the_right_undo(tmp_path):
+    vault = make_vault(tmp_path / "Knowledge", version="0.5.1")
+    api, archive = make_release(tmp_path, tag="v0.4.1")
+    # Releases before 0.5.0 ship a kb-update without --rollback.
+    src = tmp_path / "build" / "keybrain-0.4.1"
+    (src / "bin" / "kb-update").write_text("#!/usr/bin/env bash\necho old updater\n")
+    with tarfile.open(archive / "v0.4.1.tar.gz", "w:gz") as t:
+        t.add(src, arcname=src.name)
+    r = run_update(vault, api, archive, "--to", "0.4.1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    final = r.stdout.split("Backup saved to", 1)[1]
+    assert "--rollback" not in final
+    assert "kb update" in final

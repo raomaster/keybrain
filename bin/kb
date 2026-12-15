@@ -10,6 +10,7 @@
 #   kb open                → opens vault in file manager
 #   kb update              → update KeyBrain framework from GitHub
 #   kb update --rollback   → undo the last update (framework files only)
+#   kb update --to 0.4.1   → install a given release (to go back when there is no backup)
 #   kb update-skills       → refresh the KeyBrain skills installed in your agents
 #   kb eval                → measure search quality on eval/questions.json
 #
@@ -232,6 +233,7 @@ case "${1:-}" in
       echo "  kb doctor          → check installation health"
       echo "  kb update          → update KeyBrain framework"
       echo "  kb update --rollback → undo the last update"
+      echo "  kb update --to X.Y.Z → install a given release"
       echo "  kb update-skills   → refresh skills installed in your agents"
       echo "  kb eval            → measure search quality on your own questions"
       echo "  kb open            → open vault in file manager"

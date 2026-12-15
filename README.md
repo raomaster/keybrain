@@ -107,6 +107,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
 | `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails |
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
+| `kb update --to 0.4.1` | Install a given release, also an older one. Use it to go back when the last update was made by KeyBrain older than 0.5.0, which kept no backup. The current files are backed up first |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
 | `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
 | `kb open` | Open vault in file manager |

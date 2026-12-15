@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `kb update --to <version>` installs a given release, also an older one, with the same checks and backup as a normal update. Updates made by KeyBrain older than 0.5.0 keep no copy of the old files, and none can be made afterwards because those files are already gone, so this is how to go back from them. `kb update --rollback` without a backup now says so and suggests the version from the vault's last git commit when there is one.
+
+### Fixed
+- `kb update-skills` (and the automatic refresh after an update) also refreshes the KeyBrain skills that 0.3.x copied to `~/.claude/commands/kb-*/skill.md`. Before, they kept their 0.3.x content after any update. Only copies that are KeyBrain's are touched, and they are backed up first.
+
 ## [0.5.1] - 2026-12-13
 Backward compatible: `kb update` is still all you need, also from 0.4.1.
 

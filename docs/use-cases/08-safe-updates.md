@@ -26,6 +26,12 @@ If something looks wrong afterwards:
 kb update --rollback
 ```
 
+If the last update was made by KeyBrain older than 0.5.0, there is no backup to restore (those versions didn't keep one). Install the release you had before instead; the current framework files are backed up first and your notes are not touched:
+
+```bash
+kb update --to 0.4.1
+```
+
 For the most conservative path, commit or copy the vault first:
 
 ```bash
