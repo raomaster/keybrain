@@ -104,3 +104,30 @@ def test_kb_update_skills_subcommand(tmp_path):
                             capture_output=True, text=True, env=env)
     assert result.returncode == 0
     assert "Refreshing installed KeyBrain skills" in result.stdout
+
+
+def test_updates_legacy_claude_commands_from_03x(tmp_path):
+    # KeyBrain 0.3.x copied its skills to ~/.claude/commands/kb-*/skill.md.
+    home = tmp_path / "home"
+    command = home / ".claude/commands/kb-search/skill.md"
+    install_old(command)
+    try:
+        result = run(home)
+        assert result.returncode == 0, result.stderr
+        assert command.read_text() == (REPO_ROOT / "setup/skills/kb-search/skill.md").read_text()
+        assert "updated:" in result.stdout and ".claude/commands/kb-search" in result.stdout
+        # Keeps the 0.3.x file name (skill.md), so no second copy appears.
+        assert sorted(f.name for f in command.parent.iterdir()) == ["skill.md"]
+    finally:
+        cleanup_backups()
+
+
+def test_legacy_commands_never_installed_or_overwritten_when_foreign(tmp_path):
+    home = tmp_path / "home"
+    (home / ".claude/commands").mkdir(parents=True)
+    foreign = home / ".claude/commands/kb-add/skill.md"
+    install_old(foreign, text="my own kb-add command")
+    result = run(home)
+    assert result.returncode == 0
+    assert foreign.read_text() == "my own kb-add command"
+    assert not (home / ".claude/commands/kb-search").exists()

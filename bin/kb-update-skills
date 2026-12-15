@@ -125,6 +125,15 @@ for skill_dir in "$SKILLS_SRC"/kb-*/; do
   refresh "$skill_dir" "$target" "$target/SKILL.md" true
 done
 
+# KeyBrain 0.3.x copied the kb-* skills to ~/.claude/commands/<name>/skill.md.
+# Newer installers don't, but those copies stay in use, so keep them current.
+for skill_dir in "$SKILLS_SRC"/kb-*/; do
+  [ -d "$skill_dir" ] || continue
+  name="$(basename "$skill_dir")"
+  target="$HOME_DIR/.claude/commands/$name"
+  refresh "$skill_dir" "$target" "$target/skill.md"
+done
+
 if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
