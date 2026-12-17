@@ -300,7 +300,12 @@ def run(argv: list) -> int:
         print("Process it whenever you like with: kb process")
 
     if profile_changes:
-        print(f"\nOpen a new terminal (or run: source {profile}) so the new agent and model apply.")
+        if model is None and (os.environ.get("KB_PROCESS_MODEL") or profile_value(profile_text, "KB_PROCESS_MODEL")):
+            # Removing the export from the profile does not clear it in a shell that already has it.
+            print(f"\nOpen a new terminal (or run: source {profile}; unset KB_PROCESS_MODEL) "
+                  "so the new agent and the agent's default model apply.")
+        else:
+            print(f"\nOpen a new terminal (or run: source {profile}) so the new agent and model apply.")
         print("If the inbox runs on a schedule, update it too: kb cron status")
     return status
 

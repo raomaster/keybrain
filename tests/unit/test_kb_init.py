@@ -85,6 +85,23 @@ def test_default_model_removes_the_pin(tmp_path):
     assert 'export KB_PROCESS_AGENT="opencode"' in profile
 
 
+def test_default_model_says_to_unset_a_model_the_shell_still_has(tmp_path):
+    vault = make_vault(tmp_path)
+    env, home = make_env(tmp_path, vault)
+    env["KB_PROCESS_MODEL"] = "old/model"  # exported by the profile in the current shell
+    r = run(env, "--model", "default", "--yes")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "unset KB_PROCESS_MODEL" in r.stdout
+
+
+def test_changing_the_model_does_not_say_unset(tmp_path):
+    vault = make_vault(tmp_path)
+    env, home = make_env(tmp_path, vault)
+    r = run(env, "--model", "new/model", "--yes")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "unset" not in r.stdout
+
+
 def test_nothing_to_change(tmp_path):
     vault = make_vault(tmp_path)
     env, home = make_env(tmp_path, vault)
