@@ -34,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest chromadb markitdown
+          pip install pytest -r requirements.txt
       - name: Make scripts executable
         run: chmod +x bin/kb bin/process-inbox.sh bin/kb-index bin/kb-search-semantic bin/kb-import-chatgpt bin/kb-update bin/kb-cron bin/kb-doctor setup/test-install.sh
       - name: Run unit tests
