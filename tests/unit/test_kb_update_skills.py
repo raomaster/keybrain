@@ -126,6 +126,22 @@ def test_adds_hermes_memory_provider_off_where_hermes_skill_is(tmp_path):
         cleanup_backups()
 
 
+def test_updates_legacy_claude_commands_from_03x(tmp_path):
+    # KeyBrain 0.3.x copied its skills to ~/.claude/commands/kb-*/skill.md.
+    home = tmp_path / "home"
+    command = home / ".claude/commands/kb-search/skill.md"
+    install_old(command)
+    try:
+        result = run(home)
+        assert result.returncode == 0, result.stderr
+        assert command.read_text() == (REPO_ROOT / "setup/skills/kb-search/skill.md").read_text()
+        assert "updated:" in result.stdout and ".claude/commands/kb-search" in result.stdout
+        # Keeps the 0.3.x file name (skill.md), so no second copy appears.
+        assert sorted(f.name for f in command.parent.iterdir()) == ["skill.md"]
+    finally:
+        cleanup_backups()
+
+
 def test_no_hermes_memory_provider_without_hermes_skill(tmp_path):
     home = tmp_path / "home"
     (home / ".hermes").mkdir(parents=True)
@@ -170,3 +186,14 @@ def test_dry_run_does_not_add_hermes_memory_provider(tmp_path):
     assert result.returncode == 0
     assert "would add (off)" in result.stdout
     assert not (home / ".hermes/plugins").exists()
+
+
+def test_legacy_commands_never_installed_or_overwritten_when_foreign(tmp_path):
+    home = tmp_path / "home"
+    (home / ".claude/commands").mkdir(parents=True)
+    foreign = home / ".claude/commands/kb-add/skill.md"
+    install_old(foreign, text="my own kb-add command")
+    result = run(home)
+    assert result.returncode == 0
+    assert foreign.read_text() == "my own kb-add command"
+    assert not (home / ".claude/commands/kb-search").exists()
