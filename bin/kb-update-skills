@@ -3,7 +3,9 @@
 # your agents with the versions shipped in this vault (setup/).
 #
 # Only updates skills that already exist: it never installs KeyBrain into an
-# agent you don't use. The previous files are backed up first in
+# agent you don't use. Where the Hermes skill is installed, it also keeps
+# KeyBrain's Hermes memory provider files current; that provider stays off
+# until you run `kb hermes-memory on`. The previous files are backed up first in
 #   $KB_VAULT/logs/skills-backup/<timestamp>/
 #
 # Usage:
@@ -36,7 +38,7 @@ case "${1:-}" in
   --if-needed) IF_NEEDED=true ;;
   "") ;;
   -h|--help)
-    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   *)
@@ -117,12 +119,52 @@ if [ -f "$HERMES_SRC/SKILL.md" ] && [ -f "$target/SKILL.md" ]; then
   fi
 fi
 
+# Hermes memory provider. Copied only where the Hermes skill is installed, and
+# never turned on here: Hermes loads it only after `kb hermes-memory on`.
+HERMES_SKILL="$HOME_DIR/.hermes/skills/keybrain/hermes-keybrain/SKILL.md"
+PROVIDER_SRC="$VAULT/setup/integrations/hermes/memory-provider/keybrain"
+target="${HERMES_HOME:-$HOME_DIR/.hermes}/plugins/keybrain"
+if [ -f "$PROVIDER_SRC/__init__.py" ] && [ -f "$HERMES_SKILL" ] && is_keybrain_skill "$HERMES_SKILL"; then
+  if [ -e "$target" ] && ! grep -q "KeyBrainMemoryProvider" "$target/__init__.py" 2>/dev/null; then
+    echo "  skip (not KeyBrain's memory provider): $target"
+  elif [ -d "$target" ]; then
+    if ! diff -rq "$PROVIDER_SRC" "$target" >/dev/null 2>&1; then
+      if [ "$DRY_RUN" = true ]; then
+        echo "  would update: $target"
+      else
+        backup="$BACKUP_ROOT/hermes-plugins/keybrain"
+        mkdir -p "$backup"
+        cp -R "$target/." "$backup/"
+        cp -R "$PROVIDER_SRC/." "$target/"
+        echo "  updated: $target"
+        UPDATED=$((UPDATED + 1))
+      fi
+    fi
+  elif [ "$DRY_RUN" = true ]; then
+    echo "  would add (off): $target"
+  else
+    mkdir -p "$target"
+    cp -R "$PROVIDER_SRC/." "$target/"
+    echo "  added, off until you run 'kb hermes-memory on': $target"
+    UPDATED=$((UPDATED + 1))
+  fi
+fi
+
 # OpenClaw keeps one folder per kb-* skill, with SKILL.md instead of skill.md.
 for skill_dir in "$SKILLS_SRC"/kb-*/; do
   [ -d "$skill_dir" ] || continue
   name="$(basename "$skill_dir")"
   target="$HOME_DIR/.openclaw/workspace/skills/$name"
   refresh "$skill_dir" "$target" "$target/SKILL.md" true
+done
+
+# KeyBrain 0.3.x copied the kb-* skills to ~/.claude/commands/<name>/skill.md.
+# Newer installers don't, but those copies stay in use, so keep them current.
+for skill_dir in "$SKILLS_SRC"/kb-*/; do
+  [ -d "$skill_dir" ] || continue
+  name="$(basename "$skill_dir")"
+  target="$HOME_DIR/.claude/commands/$name"
+  refresh "$skill_dir" "$target" "$target/skill.md"
 done
 
 if [ "$DRY_RUN" = true ]; then

@@ -40,6 +40,8 @@ I want to install KeyBrain — persistent memory and research base for my AI cod
 
 During installation, KeyBrain detects OpenCode and Claude Code and asks which agent should power `kb process`. OpenCode is the recommended default for corporate environments where Claude is not approved.
 
+To change those choices later, run `kb init`. It asks which vault to use, which agent processes the inbox and with which model, shows every change before saving it, and can add an example note and process it so you see the result. The agent and model go to the KeyBrain lines of your shell profile, with a copy kept in `logs/init-backup/`. It never touches your notes. For scripts: `kb init --agent claude --model provider/model --yes`.
+
 **Requirements:** macOS, Linux, or Windows 10/11. Python 3.12+ installed automatically.
 
 On Windows we recommend PowerShell 7 or later (`pwsh`) to run the `kb` command. Windows PowerShell 5.1, which comes with Windows, still works.
@@ -92,23 +94,29 @@ You                          AI Agent
 
 KeyBrain vaults contain user-owned `.md` files in `decisions/`, `raw/`, `wiki/`, `conversations/`, and `inbox/`. Keep an external backup of your vault with OneDrive, Google Drive, iCloud, Time Machine, git, or another system you trust.
 
-Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead: it replaces only framework files and keeps a copy of them. See [Agent Safety](AGENT_SAFETY.md).
+Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead: it replaces only framework files and keeps a copy of them. See [Agent Safety](AGENT_SAFETY.md). To report a security problem, and for the threat model, see [Security](SECURITY.md).
 
 ## Commands
 
 | Command | What it does |
 |---------|-------------|
 | `kb "text or URL"` | Save text or URL to inbox |
+| `kb init` | Guided setup: vault, processing agent and model, optional example note. Asks before saving (`--yes` and options for scripts). `kb init some words` is still saved as a note |
 | `kb add <file>` | Copy file (PDF, Word, Excel, etc.) to inbox |
 | `kb process` | Force inbox processing now |
 | `kb status` | Show pending inbox count + last commit |
+| `kb status --json` | Same status as JSON for agents: version, vault, pending inbox, last commit, search index |
+| `kb get-note <path>` | Print one note of the vault (`--max-tokens N` to cut it, `--json` for path, title, size and content) |
 | `kb doctor` | Check installation health without changing files |
+| `kb doctor --fix` | Repair what is safe to repair (missing vault folders, an empty wiki index, commands that lost their executable bit), then check. Never deletes or overwrites a file |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
-| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails |
+| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails. From 0.6.0 on it checks the release package against its published SHA-256 checksums and stops if they don't match |
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
+| `kb update --to 0.4.1` | Install a given release, also an older one. Use it to go back when the last update was made by KeyBrain older than 0.5.0, which kept no backup. The current files are backed up first |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
 | `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
+| `kb hermes-memory` | KeyBrain as Hermes' memory provider: `status`, `on` (explains the costs and asks first) or `off`. Off by default |
 | `kb open` | Open vault in file manager |
 
 ### Agent skill
@@ -156,6 +164,26 @@ KeyBrain works with any AI agent via [agentskills.io](https://agentskills.io). T
 
 Hermes and OpenClaw use dedicated integration paths because their skill and memory models need agent-specific setup.
 
+### Hermes memory provider (optional, off by default)
+
+KeyBrain can also be Hermes' memory provider: before each message, Hermes
+gets the few most relevant notes from your vault. It only reads the vault.
+The installer copies its files into `~/.hermes/plugins/keybrain/` and asks
+whether to turn it on; `kb update` keeps the files current and never turns it on.
+
+```bash
+kb hermes-memory          # is it on?
+kb hermes-memory on       # explains what changes and asks before doing it
+kb hermes-memory off      # turns it off and gives Hermes back its previous memory
+```
+
+Hermes allows one external memory provider at a time; `on` tells you if
+another one is selected and asks before replacing it. Each message then
+carries up to about 800 tokens of notes, which go to your model provider with
+the message. `KB_HERMES_MEMORY=on|off` overrides the switch, and the budget,
+number of notes, minimum relevance and timeout can be changed; see
+[`setup/integrations/hermes/memory-provider/keybrain/README.md`](setup/integrations/hermes/memory-provider/keybrain/README.md).
+
 ## Configuration
 
 | Variable | Default | Description |
@@ -196,6 +224,12 @@ Only one inbox run works at a time: if cron starts a run while another is still 
 kb-search-semantic "query" --unique-files --max-tokens 1500   # best chunk per file, ~1500 tokens in total
 kb-search-semantic "query" --json                              # machine-readable results
 kb-search-semantic "query" --min-score 40                      # drop weak matches (0-100)
+```
+
+Then read only the note that matters, within a budget:
+
+```bash
+kb get-note wiki/postgres-backups.md --max-tokens 800   # the path comes from the search results
 ```
 
 ### Hybrid search (optional)

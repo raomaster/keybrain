@@ -8,6 +8,7 @@ VENV="${KB_VENV:-$VAULT/.venv}"
 CHROMADB="${KB_CHROMADB:-$VAULT/.chromadb}"
 KB_PROCESS_AGENT="${KB_PROCESS_AGENT:-opencode}"
 STRICT=false
+FIX=false
 
 OK_COUNT=0
 WARN_COUNT=0
@@ -16,19 +17,24 @@ FAIL_COUNT=0
 usage() {
   cat <<'EOF'
 Usage:
-  kb doctor [--strict]
+  kb doctor [--strict] [--fix]
 
 Checks the current KeyBrain installation without modifying files, crontab,
 runtime directories, git remotes, or vault content.
 
 Options:
   --strict   Exit non-zero when warnings are present.
+  --fix      Before checking, repair what is safe to repair: create missing
+             vault folders and an empty wiki index, and make KeyBrain's own
+             commands executable. Never deletes, overwrites or moves a file,
+             and never touches crontab, git or the search index.
 EOF
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --strict) STRICT=true; shift ;;
+    --fix) FIX=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
   esac
@@ -246,8 +252,66 @@ check_obsidian() {
   fi
 }
 
+# Safe repairs only: create what is missing, set the executable bit on
+# KeyBrain's own commands. Nothing is deleted, overwritten or moved.
+run_fixes() {
+  local changed=0 dir cmd
+  echo ""
+  echo "Repairs (--fix)"
+  if [ ! -d "$VAULT" ] || [ ! -f "$VAULT/CLAUDE.md" ]; then
+    echo "[SKIP] $VAULT doesn't look like a KeyBrain vault (no CLAUDE.md); nothing repaired."
+    echo "       Set KB_VAULT to your vault, or run 'kb update' or the installer."
+    return
+  fi
+  for dir in inbox raw wiki decisions conversations memory output; do
+    if [ ! -d "$VAULT/$dir" ]; then
+      mkdir -p "$VAULT/$dir" && touch "$VAULT/$dir/.gitkeep" \
+        && echo "[FIXED] created $dir/" && changed=$((changed + 1))
+    fi
+  done
+  if [ ! -e "$VAULT/wiki/_index.md" ]; then
+    cat > "$VAULT/wiki/_index.md" <<INDEX && echo "[FIXED] created wiki/_index.md" && changed=$((changed + 1))
+---
+title: "KeyBrain Knowledge Base Index"
+updated: $(date +%Y-%m-%d)
+tags: [wiki, index]
+---
+
+# Knowledge Base Index
+
+_Auto-maintained by your AI agent._
+
+## Articles
+
+## Decisions
+
+## Concepts
+
+## Technologies
+
+## Courses
+INDEX
+  fi
+  for cmd in kb process-inbox.sh kb-cron kb-doctor kb-dream kb-index kb-search-semantic \
+             kb-import-chatgpt kb-update kb-update-skills kb-eval; do
+    if [ -f "$VAULT/bin/$cmd" ] && [ ! -x "$VAULT/bin/$cmd" ]; then
+      chmod +x "$VAULT/bin/$cmd" && echo "[FIXED] made bin/$cmd executable" && changed=$((changed + 1))
+    fi
+  done
+  if [ ! -d "$VAULT/bin" ] || [ ! -d "$VAULT/templates" ]; then
+    echo "[SKIP] bin/ or templates/ is missing; run 'kb update' to restore KeyBrain's files."
+  fi
+  if [ "$changed" -eq 0 ]; then
+    echo "  Nothing to repair."
+  fi
+}
+
 echo "KeyBrain Doctor"
 echo "  Vault: $VAULT"
+
+if [ "$FIX" = true ]; then
+  run_fixes
+fi
 
 check_structure
 check_scripts

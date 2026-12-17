@@ -126,3 +126,29 @@ def test_soul_md_contains_priority_rules(tmp_path):
     assert "Always search KeyBrain first" in content
     assert "KeyBrain is your primary memory" in content
     assert "Save valuable knowledge without asking" in content
+
+
+# ── install_hermes_memory_provider ────────────────────────
+
+PROVIDER_SRC = REPO_ROOT / "setup/integrations/hermes/memory-provider/keybrain"
+
+
+def test_memory_provider_files_are_copied(tmp_path):
+    hermes_home = tmp_path / ".hermes"
+    result = source_fn("install_hermes_memory_provider", str(PROVIDER_SRC), str(hermes_home))
+    assert result.returncode == 0, result.stderr
+    assert (hermes_home / "plugins/keybrain/plugin.yaml").exists()
+    assert (hermes_home / "plugins/keybrain/__init__.py").read_text() == (
+        PROVIDER_SRC / "__init__.py").read_text()
+    # Installing the files does not select it in Hermes.
+    assert not (hermes_home / "config.yaml").exists()
+
+
+def test_memory_provider_leaves_foreign_folder(tmp_path):
+    hermes_home = tmp_path / ".hermes"
+    foreign = hermes_home / "plugins/keybrain/__init__.py"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_text("someone else's plugin")
+    result = source_fn("install_hermes_memory_provider", str(PROVIDER_SRC), str(hermes_home))
+    assert result.returncode == 0
+    assert foreign.read_text() == "someone else's plugin"

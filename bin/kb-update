@@ -6,10 +6,18 @@
 #   kb update              update to the latest release
 #   kb update --yes        same, without the confirmation question
 #   kb update --rollback   restore the framework files saved by the last update
+#   kb update --to 0.4.1   install a given release (also older ones), for
+#                          example to go back when no backup exists
 #
 # Before replacing anything, the current framework files and VERSION are
 # copied to logs/update-backup/<timestamp>/. Nothing is replaced, and VERSION
 # is not changed, unless the new release downloaded and unpacked correctly.
+#
+# Releases from 0.6.0 on ship keybrain-<version>.tar.gz and SHA256SUMS. When
+# they are there, the package is checked against SHA256SUMS and a mismatch
+# stops the update. Older releases have no checksums and update as before.
+#   KB_UPDATE_REQUIRE_CHECKSUM=true     refuse releases without checksums
+#   KB_UPDATE_REQUIRE_ATTESTATION=true  also require 'gh attestation verify'
 
 set -euo pipefail
 
@@ -41,11 +49,27 @@ version_gt() {
   return 1
 }
 
+# is_version X → true for release numbers such as 0.4.1 or v0.4.1.
+is_version() {
+  [[ "${1:-}" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]
+}
+
 rollback() {
   local last item
   last=$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1 || true)
   if [ -z "$last" ] || [ ! -d "$last" ]; then
     echo "No update backup found in $BACKUP_ROOT."
+    echo "Updates made by KeyBrain older than 0.5.0 don't keep a copy of the old files."
+    echo "To go back to a release, install it again (your notes are not touched):"
+    local previous=""
+    if git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      previous=$(git -C "$VAULT" show HEAD:./VERSION 2>/dev/null | tr -d '[:space:]' || true)
+    fi
+    if is_version "$previous" && [ "$previous" != "$LOCAL_VERSION" ]; then
+      echo "  kb update --to $previous    (the version in your vault's last git commit)"
+    else
+      echo "  kb update --to <version>    (for example: kb update --to 0.4.1)"
+    fi
     exit 1
   fi
   echo "KeyBrain rollback"
@@ -73,32 +97,57 @@ rollback() {
 }
 
 ASSUME_YES="${KB_UPDATE_ASSUME_YES:-false}"
-case "${1:-}" in
-  --rollback) rollback ;;
-  --yes|-y) ASSUME_YES=true ;;
-  "") ;;
-  *)
-    echo "Usage: kb update [--yes | --rollback]"
-    exit 1
-    ;;
-esac
+TARGET=""
+usage() {
+  echo "Usage: kb update [--yes] [--to <version>] | kb update --rollback"
+  exit 1
+}
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --rollback) rollback ;;
+    --yes|-y) ASSUME_YES=true ;;
+    --to)
+      if ! is_version "${2:-}"; then
+        echo "kb update --to needs a release number, for example: kb update --to 0.4.1"
+        exit 1
+      fi
+      TARGET="v${2#v}"
+      shift
+      ;;
+    *) usage ;;
+  esac
+  shift
+done
 
 echo "KeyBrain Update"
 echo "  Local version: $LOCAL_VERSION"
 
-# Check latest release from GitHub; fall back to latest tag if a release has
-# not been published yet.
-LATEST=$(curl -fs "$API_BASE/releases/latest" 2>/dev/null | grep '"tag_name"' | cut -d'"' -f4 || true)
-if [ -z "$LATEST" ]; then
-  LATEST=$(curl -fs "$API_BASE/tags?per_page=1" 2>/dev/null | grep '"name"' | head -1 | cut -d'"' -f4 || true)
+if [ -n "$TARGET" ]; then
+  LATEST="$TARGET"
+  # The release of the requested version, to find its checksums. Empty when the
+  # version has no release (only a tag) or the lookup fails.
+  RELEASE_JSON=$(curl -fs "$API_BASE/releases/tags/$TARGET" 2>/dev/null || true)
+else
+  # Check latest release from GitHub; fall back to latest tag if a release has
+  # not been published yet.
+  RELEASE_JSON=$(curl -fs "$API_BASE/releases/latest" 2>/dev/null || true)
+  LATEST=$(printf '%s\n' "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d'"' -f4 || true)
+  if [ -z "$LATEST" ]; then
+    RELEASE_JSON=""
+    LATEST=$(curl -fs "$API_BASE/tags?per_page=1" 2>/dev/null | grep '"name"' | head -1 | cut -d'"' -f4 || true)
+  fi
+
+  if [ -z "$LATEST" ]; then
+    echo "Error: could not check for updates. Check your internet connection."
+    exit 1
+  fi
 fi
 
-if [ -z "$LATEST" ]; then
-  echo "Error: could not check for updates. Check your internet connection."
-  exit 1
+if [ -n "$TARGET" ]; then
+  echo "  Requested version: $LATEST"
+else
+  echo "  Latest version: $LATEST"
 fi
-
-echo "  Latest version: $LATEST"
 
 LATEST_CLEAN="${LATEST#v}"
 
@@ -107,7 +156,7 @@ if [ "$LOCAL_VERSION" = "$LATEST_CLEAN" ]; then
   exit 0
 fi
 
-if version_gt "$LOCAL_VERSION" "$LATEST_CLEAN"; then
+if [ -z "$TARGET" ] && version_gt "$LOCAL_VERSION" "$LATEST_CLEAN"; then
   echo "Your version ($LOCAL_VERSION) is newer than the latest release ($LATEST). Nothing to do."
   exit 0
 fi
@@ -119,18 +168,27 @@ glob_escape() {
 }
 
 # Things worth knowing before files are replaced.
-PENDING=$(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
+PENDING=$( (find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" 2>/dev/null || true) | wc -l | tr -d ' ')
 LOCAL_CHANGES=""
 if git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   LOCAL_CHANGES=$(git -C "$VAULT" status --porcelain -- "${ITEMS[@]}" 2>/dev/null || true)
 fi
 
 echo ""
-echo "Update available: $LOCAL_VERSION → $LATEST"
+if [ -n "$TARGET" ]; then
+  echo "Install release: $LOCAL_VERSION → $LATEST"
+else
+  echo "Update available: $LOCAL_VERSION → $LATEST"
+fi
 echo "This will update: bin/, setup/, templates/, CLAUDE.md, README.md, INSTALL-PROMPT.md"
 echo "                  and the KeyBrain skills already installed in your agents"
 echo "This will NOT touch: raw/, wiki/, decisions/, inbox/, conversations/"
-echo "A copy of the current framework files is kept in logs/update-backup/ (undo with: kb update --rollback)"
+if [ -n "$TARGET" ] && version_gt 0.5.0 "$LATEST_CLEAN"; then
+  # Releases before 0.5.0 can't read that copy back; a plain kb update returns to the latest.
+  echo "A copy of the current framework files is kept in logs/update-backup/ (return with: kb update)"
+else
+  echo "A copy of the current framework files is kept in logs/update-backup/ (undo with: kb update --rollback)"
+fi
 if [ "$PENDING" -gt 0 ]; then
   echo ""
   echo "Note: $PENDING file(s) are waiting in inbox/. The update doesn't touch them,"
@@ -157,10 +215,83 @@ fi
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# Download and extract, and check the result before touching the vault.
-if ! curl -fsL "$ARCHIVE_BASE/$LATEST.tar.gz" -o "$TMPDIR/release.tar.gz"; then
-  echo "Error: could not download $LATEST. Nothing was changed."
-  exit 1
+# asset_url <name> → download URL of a file attached to the release, if any.
+# Only GitHub's own release downloads are accepted, unless a test or mirror
+# set KB_UPDATE_API_BASE.
+asset_url() {
+  local url
+  printf '%s\n' "$RELEASE_JSON" \
+    | grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*"' \
+    | cut -d'"' -f4 \
+    | while IFS= read -r url; do
+        [ "${url##*/}" = "$1" ] || continue
+        if [ -n "${KB_UPDATE_API_BASE:-}" ] || [[ "$url" == "https://github.com/$REPO/releases/download/"* ]]; then
+          printf '%s\n' "$url"
+          break
+        fi
+      done
+}
+
+# sha256_of <file> → lowercase hex digest, empty if no tool can compute it.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
+  fi
+}
+
+PACKAGE="keybrain-${LATEST#v}.tar.gz"
+PACKAGE_URL=$(asset_url "$PACKAGE" || true)
+SUMS_URL=$(asset_url SHA256SUMS || true)
+
+# Download, verify and extract, and check the result before touching the vault.
+if [ -n "$PACKAGE_URL" ] && [ -n "$SUMS_URL" ]; then
+  if ! curl -fsL "$PACKAGE_URL" -o "$TMPDIR/release.tar.gz" \
+     || ! curl -fsL "$SUMS_URL" -o "$TMPDIR/SHA256SUMS"; then
+    echo "Error: could not download $LATEST or its checksums. Nothing was changed."
+    exit 1
+  fi
+  EXPECTED=$(awk -v f="$PACKAGE" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$TMPDIR/SHA256SUMS")
+  ACTUAL=$( (sha256_of "$TMPDIR/release.tar.gz" || true) | tr '[:upper:]' '[:lower:]')
+  if [ -z "$EXPECTED" ]; then
+    echo "Error: SHA256SUMS of $LATEST doesn't list $PACKAGE. Nothing was changed."
+    exit 1
+  fi
+  if [ -z "$ACTUAL" ]; then
+    echo "Error: could not compute a SHA-256 (no sha256sum, shasum or python3). Nothing was changed."
+    exit 1
+  fi
+  if [ "$EXPECTED" != "$ACTUAL" ]; then
+    echo "Error: the download of $LATEST doesn't match its published checksum."
+    echo "       It may be damaged or altered. Nothing was changed."
+    exit 1
+  fi
+  echo "Checksum verified: $PACKAGE matches the release's SHA256SUMS."
+else
+  if [ "${KB_UPDATE_REQUIRE_CHECKSUM:-false}" = "true" ]; then
+    echo "Error: $LATEST has no published checksums and KB_UPDATE_REQUIRE_CHECKSUM=true. Nothing was changed."
+    exit 1
+  fi
+  echo "Note: $LATEST has no published checksums (releases before 0.6.0 don't), so it isn't checked."
+  if ! curl -fsL "$ARCHIVE_BASE/$LATEST.tar.gz" -o "$TMPDIR/release.tar.gz"; then
+    echo "Error: could not download $LATEST. Nothing was changed."
+    exit 1
+  fi
+fi
+if [ "${KB_UPDATE_REQUIRE_ATTESTATION:-false}" = "true" ]; then
+  GH="${KB_UPDATE_GH:-gh}"  # overridable for tests
+  if ! command -v "$GH" >/dev/null 2>&1; then
+    echo "Error: KB_UPDATE_REQUIRE_ATTESTATION=true needs the GitHub CLI (gh). Nothing was changed."
+    exit 1
+  fi
+  if ! "$GH" attestation verify "$TMPDIR/release.tar.gz" --repo "$REPO" >/dev/null 2>&1; then
+    echo "Error: GitHub could not confirm that $LATEST was built by $REPO. Nothing was changed."
+    exit 1
+  fi
+  echo "Provenance verified: GitHub confirms $LATEST was built by $REPO."
 fi
 mkdir -p "$TMPDIR/src"
 if ! tar xzf "$TMPDIR/release.tar.gz" -C "$TMPDIR/src" 2>/dev/null; then
@@ -229,4 +360,9 @@ if [ "${KB_UPDATE_SKILLS:-true}" != "false" ] && [ -f "$VAULT/bin/kb-update-skil
 fi
 
 echo "Updated to $LATEST. Restart your terminal for PATH changes to take effect."
-echo "If something doesn't work, run: kb update --rollback"
+if grep -q -- '--rollback' "$VAULT/bin/kb-update" 2>/dev/null; then
+  echo "If something doesn't work, run: kb update --rollback"
+else
+  # Releases before 0.5.0 have no --rollback; a plain update returns to the latest.
+  echo "This release can't undo updates by itself. To return to the latest release, run: kb update"
+fi

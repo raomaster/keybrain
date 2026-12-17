@@ -1,31 +1,61 @@
 #!/usr/bin/env bash
-# post-commit hook — captures commits to KeyBrain inbox
-# Install: run from any project → kb-install-hooks
+# post-commit hook: saves each commit of a project as a note in the KeyBrain inbox.
+#
+# Install it in a project (run from the project's root folder):
+#   cp "${KB_VAULT:-$HOME/Knowledge}/setup/git-hooks/post-commit" .git/hooks/post-commit
+#   chmod +x .git/hooks/post-commit
+#
+# Vault: KB_VAULT, else the path in ~/.config/keybrain/vault, else $HOME/Knowledge.
+# The hook never blocks or fails a commit.
 
-KB="${KB_VAULT:-$HOME/Knowledge}/inbox"
+vault="${KB_VAULT:-}"
+if [ -z "$vault" ]; then
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/keybrain/vault"
+  if [ -f "$config" ]; then
+    candidate=$(head -n 1 "$config" 2>/dev/null)
+    [ -n "$candidate" ] && [ -d "$candidate/inbox" ] && vault="$candidate"
+  fi
+fi
+KB="${vault:-$HOME/Knowledge}/inbox"
+
 PROJECT=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)")
 BRANCH=$(git branch --show-current 2>/dev/null)
 MSG=$(git log -1 --pretty='%B' 2>/dev/null | head -5)
-FILES=$(git diff-tree --no-commit-id -r --name-only HEAD 2>/dev/null | head -10 | tr '\n' ', ')
+SUBJECT=$(git log -1 --pretty='%s' 2>/dev/null)
+FILES=$(git diff-tree --root --no-commit-id -r --name-only HEAD 2>/dev/null | head -10 | paste -sd ',' - | sed 's/,/, /g')
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 
 [ -z "$MSG" ] && exit 0
-mkdir -p "$KB"
+mkdir -p "$KB" 2>/dev/null || exit 0
 
-cat > "$KB/${TIMESTAMP}-commit-${PROJECT}.md" << EOF
+# Text for a double-quoted YAML value: escape backslashes and quotes.
+yaml_quote() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+# Never overwrite a note that is already waiting in the inbox.
+NAME="${TIMESTAMP}-commit-${PROJECT}"
+FILE="$KB/$NAME.md"
+n=2
+while [ -e "$FILE" ]; do FILE="$KB/$NAME-$n.md"; n=$((n + 1)); done
+
+cat > "$FILE" 2>/dev/null << EOF || exit 0
 ---
-title: "Commit: $PROJECT — $MSG"
+title: "Commit: $(yaml_quote "$PROJECT") — $(yaml_quote "$SUBJECT")"
 date: $(date +%Y-%m-%d)
-tags: [commit, project, $PROJECT]
-project: "$PROJECT"
-branch: "$BRANCH"
+tags: [commit, project, "$(yaml_quote "$PROJECT")"]
+project: "$(yaml_quote "$PROJECT")"
+branch: "$(yaml_quote "$BRANCH")"
 ---
 
 # Commit: $PROJECT
 
 **Project:** $PROJECT ($BRANCH)
 **Date:** $(date '+%Y-%m-%d %H:%M')
-**Message:** $MSG
+**Message:**
+
+$MSG
 
 **Files changed:** $FILES
 EOF
+exit 0
