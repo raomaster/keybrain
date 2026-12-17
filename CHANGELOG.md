@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb get-note` showed a stray character, or failed, for notes saved by Windows PowerShell 5.1 (they start with a BOM) and when the console couldn't hold a character of the note.
 - `kb update` stopped without a message when the vault had no `inbox/` folder.
 - The `post-commit` git hook kept multi-line commit messages in the note's YAML title and broke its frontmatter. The title now holds only the subject, escaped. The hook also reads the vault from `~/.config/keybrain/vault`, never overwrites a note waiting in the inbox, lists the files of a project's first commit, never fails a commit, and explains how to install it.
+- New installs since December 15, 2026 couldn't index or search: tokenizers 1.0, which pip picks for ChromaDB, removed a function ChromaDB's default embedder and the optional multilingual model use. `requirements.txt` now asks for `tokenizers<1`. An install made in those days works again after `pip install -r requirements.txt` in its venv.
 - `kb update-skills` (and the automatic refresh after an update) also refreshes the KeyBrain skills that 0.3.x copied to `~/.claude/commands/kb-*/skill.md`. Before, they kept their 0.3.x content after any update. Only copies that are KeyBrain's are touched, and they are backed up first.
 
 ### Changed
