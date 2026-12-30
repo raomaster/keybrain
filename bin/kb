@@ -3,6 +3,9 @@
 # Usage:
 #   kb "text or URL"       → saves to inbox as .md with timestamp
 #   kb add <file>          → copies file to inbox/
+#   kb search <query>      → search your notes (same as kb-search-semantic)
+#   kb index               → update the search index (same as kb-index)
+#   kb help                → every command
 #   kb init                → guided setup (vault, processing agent and model)
 #   kb process             → force inbox processing now
 #   kb status              → shows pending inbox count + last commit
@@ -160,6 +163,100 @@ save_note() {
   echo "Saved to inbox: $name"
 }
 
+# kb_lang → "es" when the terminal's language is Spanish, else "en".
+kb_lang() {
+  case "${KB_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+    es|es_*|es-*|es.*) echo es ;;
+    *) echo en ;;
+  esac
+}
+
+# usage_short → the few commands most people need, with a pointer to the rest.
+usage_short() {
+  if [ "$(kb_lang)" = es ]; then
+    echo "Uso:"
+    echo "  kb \"texto o URL\"     guardar en el inbox"
+    echo "  kb add <archivo>     copiar un archivo al inbox"
+    echo "  kb search <consulta> buscar en tus notas"
+    echo "  kb process           procesar el inbox ahora"
+    echo "  kb status            ver el estado"
+    echo "  kb doctor            revisar la instalación"
+    echo "  kb update            actualizar KeyBrain"
+    echo ""
+    echo "Todos los comandos: kb help"
+  else
+    echo "Usage:"
+    echo "  kb \"text or URL\"     save to inbox"
+    echo "  kb add <file>        copy a file to inbox"
+    echo "  kb search <query>    search your notes"
+    echo "  kb process           process inbox now"
+    echo "  kb status            vault status"
+    echo "  kb doctor            check installation health"
+    echo "  kb update            update KeyBrain"
+    echo ""
+    echo "All commands: kb help"
+  fi
+}
+
+# usage_full → every command, grouped.
+usage_full() {
+  if [ "$(kb_lang)" = es ]; then
+    cat <<'EOF_ES'
+Uso: kb <comando> [opciones]
+
+Lo de todos los días
+  kb "texto o URL"        guardar en el inbox
+  kb add <archivo>        copiar un archivo al inbox
+  kb search <consulta>    buscar en tus notas (--json, --max-tokens N, --hybrid)
+  kb get-note <ruta>      mostrar una nota (--max-tokens N, --json)
+  kb process              procesar el inbox ahora
+  kb status               estado del vault (--json para agentes)
+
+Configuración
+  kb init                 configuración guiada: vault, agente y modelo
+  kb cron status          ver el procesamiento automático (install para activarlo)
+  kb hermes-memory        KeyBrain como memoria de Hermes (status | on | off)
+  kb update-skills        refrescar las skills de tus agentes
+  kb open                 abrir el vault
+
+Mantenimiento
+  kb doctor               revisar la instalación (--fix para arreglar lo seguro)
+  kb index                actualizar el índice de búsqueda (--force para rehacerlo)
+  kb update               actualizar KeyBrain (--rollback, --to X.Y.Z)
+  kb eval                 medir la calidad de búsqueda con tus preguntas
+
+Más ayuda: https://github.com/raomaster/keybrain#readme
+EOF_ES
+  else
+    cat <<'EOF_EN'
+Usage: kb <command> [options]
+
+Every day
+  kb "text or URL"        save to inbox
+  kb add <file>           copy a file to inbox
+  kb search <query>       search your notes (--json, --max-tokens N, --hybrid)
+  kb get-note <path>      print a note (--max-tokens N, --json)
+  kb process              process inbox now
+  kb status               vault status (--json for agents)
+
+Setup
+  kb init                 guided setup: vault, processing agent and model
+  kb cron status          automatic processing (install to turn it on)
+  kb hermes-memory        KeyBrain as Hermes memory (status | on | off)
+  kb update-skills        refresh the skills installed in your agents
+  kb open                 open the vault
+
+Maintenance
+  kb doctor               check installation health (--fix for safe fixes)
+  kb index                update the search index (--force to rebuild it)
+  kb update               update KeyBrain (--rollback, --to X.Y.Z)
+  kb eval                 measure search quality on your own questions
+
+More help: https://github.com/raomaster/keybrain#readme
+EOF_EN
+  fi
+}
+
 # `kb init` alone or with options starts the guided setup; `kb init some words`
 # is still saved as a note, as before.
 KB_INIT=false
@@ -174,6 +271,14 @@ if [ "${1:-}" = "init" ]; then
       *) KB_INIT=false ;;
     esac
   done
+fi
+
+# `kb help`, `kb -h` and `kb --help` alone show every command. With more
+# words, `kb help ...` is still saved as a note, as before.
+if [ $# -eq 1 ]; then
+  case "$1" in
+    help|-h|--help) usage_full; exit 0 ;;
+  esac
 fi
 
 # Move what older versions kept in the vault (backups, logs, inbox copies) to
@@ -225,6 +330,24 @@ case "${1:-}" in
     require_script process-inbox.sh
     echo "Processing inbox..."
     "$VAULT/bin/process-inbox.sh"
+    ;;
+
+  search)
+    shift
+    require_vault
+    require_script kb-search-semantic.py
+    if [ $# -eq 0 ]; then
+      echo "Usage: kb search <query>   (kb search --help for options)" >&2
+      exit 1
+    fi
+    exec bash "$VAULT/bin/kb-search-semantic" "$@"
+    ;;
+
+  index)
+    shift
+    require_vault
+    require_script kb-index.py
+    exec bash "$VAULT/bin/kb-index" "$@"
     ;;
 
   status)
@@ -313,22 +436,7 @@ case "${1:-}" in
 
   *)
     if [ -z "${1:-}" ]; then
-      echo "Usage:"
-      echo "  kb \"text or URL\"   → save to inbox"
-      echo "  kb init            → guided setup: vault, processing agent and model, example note"
-      echo "  kb add <file>      → copy file to inbox"
-      echo "  kb process         → process inbox now"
-      echo "  kb status          → vault status (--json for agents)"
-      echo "  kb get-note <path> → print a note (--max-tokens N, --json)"
-      echo "  kb hermes-memory   → KeyBrain as Hermes memory (status | on | off; off by default)"
-      echo "  kb cron status     → inspect process/dream cron jobs"
-      echo "  kb doctor          → check installation health"
-      echo "  kb update          → update KeyBrain framework"
-      echo "  kb update --rollback → undo the last update"
-      echo "  kb update --to X.Y.Z → install a given release"
-      echo "  kb update-skills   → refresh skills installed in your agents"
-      echo "  kb eval            → measure search quality on your own questions"
-      echo "  kb open            → open vault in file manager"
+      usage_short
       exit 1
     fi
     save_note "$@"

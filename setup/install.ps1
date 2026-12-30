@@ -236,7 +236,7 @@ switch (`$Command) {
     }
     "open" { Start-Process explorer.exe `$VAULT }
     default {
-        if (-not `$Command) { Write-Host "Usage: kb <text> | kb add <file> | kb process | kb status | kb cron status | kb doctor"; exit 1 }
+        if (-not `$Command) { Write-Host "Usage: kb <text> | kb add <file> | kb search <query> | kb process | kb status | kb cron status | kb doctor"; exit 1 }
         `$content = `$Command
         if (`$ArgText) { `$content += " `$ArgText" }
         `$content | Out-File -FilePath "`$INBOX\`$TIMESTAMP.md" -Encoding utf8

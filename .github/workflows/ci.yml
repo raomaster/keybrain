@@ -20,7 +20,7 @@ jobs:
           bin/kb bin/process-inbox.sh bin/kb-index bin/kb-search-semantic
           bin/kb-import-chatgpt bin/kb-update bin/kb-update-skills bin/kb-cron
           bin/kb-doctor bin/kb-dream bin/kb-eval bin/kb-lib.sh bin/kb-migrate
-          setup/install.sh setup/test-install.sh setup/git-hooks/post-commit
+          setup/install.sh setup/get.sh setup/test-install.sh setup/git-hooks/post-commit
   test:
     strategy:
       matrix:

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- One-line install: `curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash` (macOS, Linux, WSL2) and `irm .../setup/get.ps1 | iex` (Windows). It downloads the latest release, checks it against the release's `SHA256SUMS` like `kb update` does, and only then runs that release's installer. Nothing is cloned. Piped into bash, the installer's questions go to your terminal; `-y` takes the defaults with no questions, `--version vX.Y.Z` installs a given release, and every `install.sh` option passes through. Releases before 0.6.0 have no checksums, so it refuses them.
+- `kb search <query>` and `kb index`, so you don't need to learn `kb-search-semantic` and `kb-index` (both still work, with the same options). On Windows `kb.ps1` already had them.
+- `kb help` (also `kb -h`, `kb --help`) lists every command in groups. `kb` alone now shows only the few commands most people need. Both are in Spanish when your terminal's language is Spanish (`LANG=es_...`, or `KB_LANG=es`).
+
+### Changed
+- The installer ends with three commands to try and `kb cron install` for automatic processing, instead of a long box that asked you to copy-paste a cron line to your agent.
+- `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.
+
 ### Fixed
 - `kb cron install` failed on macOS when KeyBrain's cron block was already in the crontab (macOS `awk` refused the block).
 

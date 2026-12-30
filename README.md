@@ -24,18 +24,33 @@ KeyBrain is the local-first answer: a knowledge base your agent maintains for yo
 
 ## Install
 
-Copy-paste this prompt to any AI agent (Claude Code, Copilot, Cursor, Gemini CLI):
+One line. It downloads the latest release, checks it against the release's published SHA-256 checksum (the same check `kb update` makes) and runs the installer from it.
+
+macOS, Linux, WSL2:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.ps1 | iex"
+```
+
+It asks two things, where to keep your notes (default `~/Knowledge`) and which agent turns the inbox into notes, and installs the rest. Add `-y` to take the defaults without questions (`... | bash -s -- -y`; on Windows `iex "& {$(irm .../get.ps1)} -Yes"`). Any installer option works the same way, for example `bash -s -- --vault-path "$HOME/Notes"`.
+
+Then `kb cron install` processes the inbox by itself every 15 minutes. Already installed? `kb update` is all you need.
+
+Or copy-paste this prompt to any AI agent (Claude Code, Copilot, Cursor, Gemini CLI):
 
 ```
 I want to install KeyBrain — persistent memory and research base for my AI coding agents.
 
-1. Clone the repo: git clone https://github.com/raomaster/keybrain.git ~/keybrain
-2. Run the installer: bash ~/keybrain/setup/install.sh
-3. The script will ask where to install (default: ~/Knowledge)
-4. After installation, configure auto-processing:
-   "Configure a cron job to run $KB_VAULT/bin/process-inbox.sh every 15 minutes."
-   Or generate a model-pinned cron with:
-   kb cron print --process-model "anthropic/claude-sonnet-4-5"
+1. Run: curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash -s -- -y
+   (add --vault-path PATH if I want my notes somewhere other than ~/Knowledge)
+2. Turn on automatic processing: kb cron install
+3. Check it: kb doctor
 ```
 
 During installation, KeyBrain detects OpenCode and Claude Code and asks which agent should power `kb process`. OpenCode is the recommended default for corporate environments where Claude is not approved.
