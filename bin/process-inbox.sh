@@ -26,6 +26,9 @@
 #             instead of deleting them
 #   KB_PROCESS_BATCH=20   process at most this many inbox files in one run and
 #                         leave the rest for the next one (default: all)
+#   KB_PROCESS_REVIEW=true  mark the notes this run creates or changes with
+#                         "review: pending" until you approve them (kb review);
+#                         also read from ~/.config/keybrain/config (kb review on)
 #   KB_PROCESS_FORCE=true process here even when another computer is this
 #                         vault's processor (see `kb processor`)
 #   KB_OPENCODE_PERMISSION_FLAG  override the OpenCode auto-approve flag that is
@@ -267,6 +270,20 @@ else
   log "Inbox copy before processing turned off (KB_PROCESS_ARCHIVE=$KB_PROCESS_ARCHIVE)"
 fi
 
+# Review (off by default): remember which notes exist now, so the ones this
+# run creates or changes can be marked "review: pending" afterwards.
+PYTHON_VENV="$VENV/bin/python3"
+[ ! -f "$PYTHON_VENV" ] && PYTHON_VENV="$VENV/Scripts/python.exe"
+REVIEW_SNAPSHOT=""
+if [ -f "$PYTHON_VENV" ] && [ -f "$VAULT/bin/kb_review.py" ] \
+   && KB_VAULT="$VAULT" "$PYTHON_VENV" "$VAULT/bin/kb_review.py" enabled 2>/dev/null; then
+  REVIEW_SNAPSHOT="$STATE/review-snapshot.json"
+  if ! KB_VAULT="$VAULT" "$PYTHON_VENV" "$VAULT/bin/kb_review.py" snapshot "$REVIEW_SNAPSHOT" 2>> "$LOG"; then
+    log "WARNING: couldn't record the notes before the run, so this run's notes won't be marked for review."
+    REVIEW_SNAPSHOT=""
+  fi
+fi
+
 EXIT_CODE=0
 PROMPT="$PROCESS_PROMPT"
 [ "$KB_PROCESS_PROFILE" = "safe" ] && PROMPT="$SAFE_PROCESS_PROMPT"
@@ -323,6 +340,12 @@ case "$KB_PROCESS_AGENT" in
     ;;
 esac
 
+# Mark what the agent wrote, also when it failed halfway.
+if [ -n "$REVIEW_SNAPSHOT" ]; then
+  KB_VAULT="$VAULT" "$PYTHON_VENV" "$VAULT/bin/kb_review.py" mark "$REVIEW_SNAPSHOT" >> "$LOG" 2>&1 || true
+  rm -f "$REVIEW_SNAPSHOT"
+fi
+
 if [ $EXIT_CODE -ne 0 ]; then
   log "ERROR: $KB_PROCESS_AGENT exited with code $EXIT_CODE"
   log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -367,8 +390,6 @@ if [ "$KB_AUTO_COMMIT" = "true" ]; then
 fi
 
 # Re-index ChromaDB
-PYTHON_VENV="$VENV/bin/python3"
-[ ! -f "$PYTHON_VENV" ] && PYTHON_VENV="$VENV/Scripts/python.exe"
 if [ -f "$PYTHON_VENV" ]; then
   log "Re-indexing ChromaDB..."
   "$PYTHON_VENV" "$VAULT/bin/kb-index.py" >> "$LOG" 2>&1

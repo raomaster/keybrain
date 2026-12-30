@@ -228,6 +228,7 @@ Configuración
   kb obsidian             plugin de Obsidian: guardar, buscar y procesar (install | remove)
   kb hermes-memory        KeyBrain como memoria de Hermes (status | on | off)
   kb update-skills        refrescar las skills de tus agentes
+  kb review               notas archivadas que esperan tu revisión (ok, on | off)
   kb connect              agregar KeyBrain (MCP) a tus agentes (--read-only, --remove, --list)
   kb mcp                  servidor MCP por stdio para agentes (--read-only, --check)
   kb open                 abrir el vault
@@ -260,6 +261,7 @@ Setup
   kb obsidian             Obsidian plugin: save, search and process (install | remove)
   kb hermes-memory        KeyBrain as Hermes memory (status | on | off)
   kb update-skills        refresh the skills installed in your agents
+  kb review               filed notes waiting for your review (ok, on | off)
   kb connect              add KeyBrain (MCP) to your agents (--read-only, --remove, --list)
   kb mcp                  MCP server over stdio for agents (--read-only, --check)
   kb open                 open the vault
@@ -308,6 +310,15 @@ case "${1:-}" in
     done
     ;;
 esac
+
+# `kb review` alone or with one of its words is a command; `kb review the Q3
+# numbers` is still saved as a note.
+KB_REVIEW_CMD=false
+if [ "${1:-}" = "review" ]; then
+  case "${2:-}" in
+    ""|list|ok|on|off|status|--json|-h|--help) KB_REVIEW_CMD=true ;;
+  esac
+fi
 
 # `kb help`, `kb -h` and `kb --help` alone show every command. With more
 # words, `kb help ...` is still saved as a note, as before.
@@ -464,6 +475,9 @@ case "${1:-}" in
     if [ -f "$VAULT/bin/kb_cli.py" ]; then
       "$(kb_python)" "$VAULT/bin/kb_cli.py" privacy --lang "$(kb_lang)" 2>/dev/null || true
     fi
+    if [ -f "$VAULT/bin/kb_review.py" ]; then
+      KB_VAULT="$VAULT" "$(kb_python)" "$VAULT/bin/kb_review.py" status --brief 2>/dev/null || true
+    fi
     ;;
 
   get-note)
@@ -482,6 +496,17 @@ case "${1:-}" in
     require_vault
     require_script kb_init.py
     KB_VAULT_SOURCE="$VAULT_SOURCE" exec "$(kb_python)" "$VAULT/bin/kb_init.py" "$@"
+    ;;
+
+  review)
+    if [ "$KB_REVIEW_CMD" = false ]; then
+      save_note "$@"
+      exit 0
+    fi
+    shift
+    require_vault
+    require_script kb_review.py
+    KB_VAULT="$VAULT" exec "$(kb_python)" "$VAULT/bin/kb_review.py" "$@"
     ;;
 
   connect|mcp)
