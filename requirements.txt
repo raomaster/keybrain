@@ -2,4 +2,4 @@ chromadb>=1.0.0
 # tokenizers 1.0 (December 15, 2026) removed enable_truncation, which ChromaDB's
 # default embedder and kb_embed.py call: indexing and search fail with it.
 tokenizers<1
-markitdown[pdf,docx,xlsx,pptx]>=0.1.0
+markitdown[pdf,docx,xlsx,pptx]>=0.1.7
