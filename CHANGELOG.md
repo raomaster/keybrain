@@ -40,6 +40,11 @@ Backward compatible: `kb update` is still all you need, from 0.7.0, 0.6.0, 0.5.1
 - `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.
 
 ### Fixed
+- Each vault keeps its own search index when you set `KB_CHROMADB`: the folder there belongs to the vault that built it (a `vault-id` file inside), and any other vault, such as a project vault chosen with `kb use`, gets its own index in this computer's state folder. Before, two vaults could share one index and see each other's notes.
+- `kb read-only on` now also stops the scheduled inbox processor (cron, launchd or the Task Scheduler) on that computer, not only `kb process`.
+- `kb connect --read-only` after a plain `kb connect` now updates Hermes' entry instead of saying it was already set up, and a Codex `config.toml` whose KeyBrain table has a comment or quotes in its header is now replaced cleanly instead of getting a second table.
+- On Windows, `kb review the Q3 numbers` saves a note again, as on macOS and Linux; only `kb review` alone or with its own words (`ok`, `on`, `off`, `status`, `list`, `--json`) runs the command.
+- Search results, `kb ask` and the MCP `search` tool now say when a note waits for review (`review: pending`), so an answer that relies on one says so.
 - Search and `kb ask` no longer return KeyBrain's own documentation (README, CHANGELOG, the guide, use cases, design notes, tests) that the installer puts at the top of your vault. Only those exact names at the top level are left out; a `README.md` or a `docs/` note of yours inside your folders is still found. The next `kb index` removes them from the index by itself.
 - The installer stopped at its last step on a computer where git had no name or email yet. That first vault commit is now signed "KeyBrain", with a line on how to set your own; the git config is not changed.
 - On a fresh computer the installer no longer prints an error about `~/.ssh/known_hosts` (the GitHub SSH step now runs only if you use SSH, and never adds github.com twice), and the first `kb` command after installing no longer refreshes the skills it just installed.

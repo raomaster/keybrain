@@ -63,6 +63,8 @@ if (-not $env:ANONYMIZED_TELEMETRY) { $env:ANONYMIZED_TELEMETRY = "False" }
 $CHROMADB = $env:KB_CHROMADB
 if (-not $CHROMADB) { $CHROMADB = "$RUNTIME\chromadb" }
 $env:KB_VAULT = $VAULT
+# The vault came from kb use: never take the computer's shared search index.
+if ($POINTER_VAULT) { $env:KB_VAULT_POINTER = "1" } else { Remove-Item Env:KB_VAULT_POINTER -ErrorAction SilentlyContinue }
 $env:KB_VENV = $VENV
 $env:KB_CHROMADB = $CHROMADB
 if (-not $env:KB_PROCESS_AGENT) {
@@ -130,6 +132,14 @@ switch ($Command) {
         exit $LASTEXITCODE
     }
     "review" {
+        $first = if ($KbArgs -and $KbArgs.Count) { [string]$KbArgs[0] } else { "" }
+        if ($first -notin @("", "list", "ok", "on", "off", "status", "--json", "-h", "--help")) {
+            # kb review the Q3 numbers is still saved as a note, as before kb review existed.
+            Assert-KbWritable
+            "$Command $ArgText" | Out-File -FilePath "$INBOX\$TIMESTAMP.md" -Encoding utf8
+            Write-Host "Saved to inbox: $TIMESTAMP.md"
+            exit 0
+        }
         $env:KB_VAULT = $VAULT
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_review.py" @KbArgs
         exit $LASTEXITCODE

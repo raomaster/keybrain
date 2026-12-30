@@ -13,6 +13,7 @@ takes the server out again. Agents not on this computer are left alone.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -132,13 +133,22 @@ def codex_entry(text: str, path: Path):
         raise Manual(f"{path} could not be read as TOML ({exc})") from None
 
 
+# A TOML table header: [a.b] or [[a.b]], keys bare or quoted, spaces around
+# the dots, and a comment after it.
+_TOML_HEADER = re.compile(r"^\s*\[\[?\s*(?P<keys>[^\]#]*?)\s*\]\]?\s*(#.*)?$")
+
+
+def _toml_keys(spec: str) -> list:
+    return [part.strip().strip('"').strip("'") for part in spec.split(".")]
+
+
 def without_codex_block(text: str) -> str:
     kept, skipping = [], False
     for line in text.splitlines(keepends=True):
-        stripped = line.strip()
-        if stripped.startswith("["):
-            skipping = (stripped == f"[mcp_servers.{NAME}]"
-                        or stripped.startswith(f"[mcp_servers.{NAME}."))
+        header = _TOML_HEADER.match(line.rstrip("\r\n"))
+        if header:
+            keys = _toml_keys(header.group("keys"))
+            skipping = keys[:2] == ["mcp_servers", NAME]
         if not skipping:
             kept.append(line)
     return "".join(kept)
@@ -155,6 +165,9 @@ def edit_codex_toml(path: Path, cmd: dict, remove: bool, dry_run: bool, vault: P
         return "already set up"
     if current is not None:
         text = without_codex_block(text)
+        if codex_entry(text, path) is not None:
+            raise Manual(f"{path} has KeyBrain's table in a form kb connect can't change "
+                         "safely, so it was left as it is")
     if not remove:
         text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + toml_block(cmd)
     result = "removed" if remove else ("updated" if current is not None else "added")
@@ -264,18 +277,40 @@ def copilot(cmd, remove, dry_run, vault):
                      json_entry(cmd, type="local", tools=["*"]), remove, dry_run, vault)
 
 
-def hermes_has_server() -> bool:
+UNREADABLE = object()
+
+
+def hermes_entry():
+    """KeyBrain's entry in Hermes' config.yaml: a dict, None when there is
+    none, or UNREADABLE when it is there but can't be read (no PyYAML)."""
     config = Path(os.environ.get("HERMES_HOME", home() / ".hermes")) / "config.yaml"
     if not config.exists():
-        return False
+        return None
     text = config.read_text(encoding="utf-8")
     try:
         import yaml
         servers = (yaml.safe_load(text) or {}).get("mcp_servers") or {}
-        return isinstance(servers, dict) and NAME in servers
+        if not isinstance(servers, dict):
+            return None
+        entry = servers.get(NAME)
+        return entry if isinstance(entry, dict) else (UNREADABLE if NAME in servers else None)
     except Exception:  # no PyYAML or an unusual file: look for the line
-        return f"\n  {NAME}:" in "\n" + text.split("mcp_servers:", 1)[-1] \
-            if "mcp_servers:" in text else False
+        present = (f"\n  {NAME}:" in "\n" + text.split("mcp_servers:", 1)[-1]
+                   if "mcp_servers:" in text else False)
+        return UNREADABLE if present else None
+
+
+def hermes_has_server() -> bool:
+    return hermes_entry() is not None
+
+
+def hermes_matches(entry, cmd) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    args = entry.get("args") or []
+    env = {str(k): str(v) for k, v in (entry.get("env") or {}).items()}
+    return (str(entry.get("command")) == cmd["command"]
+            and [str(a) for a in args] == list(cmd["args"]) and env == dict(cmd["env"]))
 
 
 def hermes(cmd, remove, dry_run, vault):
@@ -283,18 +318,22 @@ def hermes(cmd, remove, dry_run, vault):
     if not exe:
         raise Manual("the hermes command was not found; add the server under mcp_servers "
                      "in ~/.hermes/config.yaml")
-    present = hermes_has_server()
+    entry = hermes_entry()
     if remove:
-        if not present:
+        if entry is None:
             return "not set up"
         run_cli([exe, "mcp", "remove", NAME], dry_run)
         return "removed"
-    if present:
+    if entry is not None and hermes_matches(entry, cmd):
         return "already set up"
+    # A different command, vault or --read-only: Hermes has no edit, so the
+    # entry is removed and added again.
+    if entry is not None:
+        run_cli([exe, "mcp", "remove", NAME], dry_run)
     env = [a for k, v in cmd["env"].items() for a in ("--env", f"{k}={v}")]
     run_cli([exe, "mcp", "add", NAME, "--command", cmd["command"], *env, "--args", *cmd["args"]],
             dry_run)
-    return "added"
+    return "updated" if entry is not None else "added"
 
 
 AGENTS = {

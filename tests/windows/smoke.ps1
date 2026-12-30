@@ -103,6 +103,13 @@ foreach ($kb in @("$vault\bin\kb.ps1", $generatedPath)) {
     Check "$label add" { (Test-Path "$vault\inbox\adjunto.txt") -and $out -match "Added" }
     Remove-Item "$vault\inbox\adjunto.txt"
 
+    # kb review followed by free text is a note, as before kb review existed.
+    $before = @(Get-ChildItem "$vault\inbox" -File -Filter *.md | ForEach-Object { $_.FullName })
+    $out = & $Shell -NoProfile -File $kb review the Q3 numbers 2>&1 | Out-String
+    $new = @(Get-ChildItem "$vault\inbox" -File -Filter *.md | Where-Object { $before -notcontains $_.FullName })
+    Check "$label review with free text saves a note" { $new.Count -eq 1 -and $out -match "Saved to inbox" -and (Get-Content -Raw $new[0].FullName) -match "review the Q3 numbers" }
+    $new | Remove-Item
+
     # Team mode: a read-only computer saves nothing; kb use picks a vault per folder.
     $env:XDG_CONFIG_HOME = Join-Path $work "config"
     $env:KB_READ_ONLY = "true"

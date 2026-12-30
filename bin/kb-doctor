@@ -12,6 +12,12 @@ if [ -f "$LIB" ]; then
 fi
 VENV="${KB_VENV:-$VAULT/.venv}"
 CHROMADB="${KB_CHROMADB:-$VAULT/.chromadb}"
+# The index this vault really uses: a shared KB_CHROMADB folder belongs to the
+# vault that built it, and other vaults keep theirs in the state folder.
+if [ -f "$VAULT/bin/kb_paths.py" ] && command -v python3 >/dev/null 2>&1; then
+  _kb_index_dir=$(KB_VAULT="$VAULT" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import kb_paths; print(kb_paths.chromadb_path(sys.argv[2]))' "$VAULT/bin" "$VAULT" 2>/dev/null) || _kb_index_dir=""
+  [ -n "$_kb_index_dir" ] && CHROMADB="$_kb_index_dir"
+fi
 KB_PROCESS_AGENT="${KB_PROCESS_AGENT:-opencode}"
 STRICT=false
 FIX=false

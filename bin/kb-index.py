@@ -132,6 +132,8 @@ def delete_chunks(col, rel_path: str) -> None:
 
 def index_vault(force: bool = False, model: str = None):
     if kb_paths is not None:
+        # A shared KB_CHROMADB folder belongs to the first vault indexed there.
+        kb_paths.claim_chromadb(VAULT)
         chromadb = kb_paths.import_chromadb()
     else:
         import chromadb

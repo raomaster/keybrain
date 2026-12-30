@@ -176,6 +176,8 @@ kb use --clear          # back to your usual vault
 
 A relative path stays relative (`kb use ../acme-notes`), so a team can commit `.keybrain-vault` in a repo. On another computer the file only counts once that person runs `kb use` for the same vault, which adds it to the trusted list in `~/.config/keybrain/vaults`; until then `kb` warns and keeps the usual vault, so a repo you clone can't send your notes elsewhere.
 
+Each vault has its own search index. If you set `KB_CHROMADB`, that folder belongs to the vault that built it first, and a project vault gets its own index in this computer's state folder, so one vault's notes never show up in another's search.
+
 **Rules of the vault.** `kb policy` keeps rules in `.keybrain/policy`, which syncs and is committed with the vault, so every computer follows them:
 
 ```bash

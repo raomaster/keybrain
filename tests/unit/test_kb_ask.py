@@ -18,8 +18,9 @@ if mode == "noindex":
 elif mode == "none":
     print(json.dumps({"query": sys.argv[1], "results": [], "total_indexed": 4}))
 else:
+    flag = {"review": "pending"} if mode == "review" else {}
     print(json.dumps({"query": sys.argv[1], "total_indexed": 4, "results": [
-        {"path": "decisions/cron.md", "title": "Cron en el Mac", "text": "macOS bloquea cron en discos externos."},
+        {"path": "decisions/cron.md", "title": "Cron en el Mac", "text": "macOS bloquea cron en discos externos.", **flag},
         {"path": "wiki/launchd.md", "title": "launchd", "text": "launchd tampoco corre ahi."},
         {"path": "wiki/otro.md", "title": "Otro", "text": "Sin relacion."}]}))
 '''
@@ -187,3 +188,16 @@ def test_kb_dispatches_ask(tmp_path):
     result = subprocess.run(["bash", str(REPO_ROOT / "bin" / "kb"), "ask"],
                             capture_output=True, text=True, env=env)
     assert result.returncode == 1 and "Usage: kb ask" in result.stderr
+
+
+def test_a_source_waiting_for_review_is_marked(tmp_path):
+    vault, agents = setup(tmp_path)
+    done = ask(tmp_path, vault, "cron?", agents=agents, KB_TEST_SEARCH="review")
+    assert "[1] decisions/cron.md — Cron en el Mac  (to review)" in done.stdout
+    assert "[2] wiki/launchd.md — launchd\n" in done.stdout + "\n"
+    assert "not yet reviewed by the user" in (tmp_path / "agent-stdin").read_text() \
+        or "not yet reviewed by the user" in (tmp_path / "agent-args").read_text()
+    data = json.loads(ask(tmp_path, vault, "cron?", "--json", agents=agents,
+                          KB_TEST_SEARCH="review").stdout)
+    assert data["sources"][0]["review"] == "pending"
+    assert "review" not in data["sources"][1]
