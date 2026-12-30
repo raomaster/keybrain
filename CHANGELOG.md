@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+Backward compatible: `kb update` is still all you need, from 0.6.0, 0.5.1, 0.5.0 or 0.4.1.
+
+### Upgrade notes
+- Updating never touches your notes.
+- The first `kb` command you run in a terminal after updating adds a run mark to KeyBrain's own crontab lines (`; echo $? > '<state>/cron-<job>.last'`), shows each line before and after, and keeps a copy of the old crontab. Lines of other vaults and other programs are left as they are.
+- A vault used on one computer works as before: that computer takes the processor role on its first run with inbox files. If the vault syncs between computers, the first one with files to process takes it; use `kb processor here` on the one you want.
+- In a git vault installed with 0.6.0, `kb` changes the `.keybrain/` line of `.gitignore` into `.keybrain/*` and `!.keybrain/processor`, so the processor choice reaches your other computers. Nothing else in the file changes.
+- On a Mac where cron can't reach the vault, nothing needs to be set: `kb` processes the inbox in the background while you use it from a terminal. `KB_BACKGROUND_PROCESS=false` turns that off.
+
 ### Fixed
 - `kb cron install` failed on macOS when KeyBrain's cron block was already in the crontab (macOS `awk` refused the block).
 
