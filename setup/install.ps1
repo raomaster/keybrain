@@ -176,6 +176,17 @@ foreach ($filter in $ignoreFilters) {
 $appConfig | ConvertTo-Json -Depth 5 | Out-File -FilePath $appJsonPath -Encoding utf8
 Log "Obsidian ignore filters configured."
 
+# -- 8c. KeyBrain plugin for Obsidian -------------------------
+$pluginInstaller = "$VaultPath\setup\obsidian-plugin\install-plugin.ps1"
+if (Test-Path $pluginInstaller) {
+    try {
+        & $pluginInstaller -VaultPath $VaultPath
+        Log "KeyBrain plugin added to Obsidian. Turn on community plugins once: Settings > Community plugins."
+    } catch {
+        Warn "Could not add the KeyBrain plugin to Obsidian: $_"
+    }
+}
+
 # -- 9. kb PowerShell command --------------------------------
 Step "Creating kb command for PowerShell"
 $kbScript = @"
@@ -214,6 +225,10 @@ switch (`$Command) {
     }
     "processor" {
         bash "`$VAULT\bin\kb-processor" @KbArgs
+    }
+    "obsidian" {
+        `$env:KB_VAULT = `$VAULT
+        bash "`$VAULT\bin\kb-obsidian" @KbArgs
     }
     "index" {
         & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb-index.py" @KbArgs
