@@ -286,6 +286,24 @@ migrate_crontab() {
   rmdir "$LEGACY_LOGS" 2>/dev/null || true
 }
 
+# KeyBrain 0.6.0 installed a .gitignore that kept all of .keybrain/ out of
+# git. The processor file has to reach the other computers of a git vault, so
+# that one line becomes two. Nothing else in the file changes.
+fix_gitignore() {
+  local file="$VAULT/.gitignore" tmp line
+  [ -f "$file" ] && grep -qx '\.keybrain/' "$file" 2>/dev/null || return 0
+  tmp="$file.keybrain.$$"
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ "$line" = ".keybrain/" ]; then
+      printf '%s\n' ".keybrain/*" "!.keybrain/processor"
+    else
+      printf '%s\n' "$line"
+    fi
+  done < "$file" > "$tmp" && mv -f "$tmp" "$file" || { rm -f "$tmp"; return 0; }
+  say "let git keep .keybrain/processor (the computer that processes the inbox) in .gitignore, so it reaches your other computers"
+}
+fix_gitignore
+
 # Nothing to do: don't create the state folder or the vault id just for this.
 if [ "$INTERACTIVE" = false ] && ! legacy_things_left; then
   exit 0

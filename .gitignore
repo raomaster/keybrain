@@ -35,5 +35,7 @@ logs/
 .tmp.driveupload/
 .tmp.drivedownload/
 
-# Vault id (the source checkout doubles as a test vault)
-.keybrain/
+# KeyBrain's files in .keybrain/ stay out of git, except the processor, which
+# names the one computer that processes the inbox and must reach the others.
+.keybrain/*
+!.keybrain/processor

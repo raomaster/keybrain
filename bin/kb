@@ -5,6 +5,7 @@
 #   kb add <file>          → copies file to inbox/
 #   kb init                → guided setup (vault, processing agent and model)
 #   kb process             → force inbox processing now
+#   kb processor [here]    → which computer processes the inbox (or this one)
 #   kb status              → shows pending inbox count + last commit
 #   kb cron                → inspect/generate KeyBrain cron jobs
 #   kb doctor              → check installation health without changing files
@@ -203,6 +204,33 @@ case "${1:-}" in
     ;;
 esac
 
+# On computers where cron can't reach the vault (macOS protects external disks,
+# iCloud, cloud drives, Documents, Desktop and Downloads from cron), process
+# the inbox in the background when kb is used from a terminal. It runs when kb
+# exits, so the note this command saves is part of the run.
+kb_background_process() {
+  local bg_line bg_reason bg_pending bg_state bg_batch
+  [ "$VAULT_SOURCE" != "none found" ] && [ -t 2 ] && declare -F kb_background_reason >/dev/null \
+    && [ -f "$VAULT/bin/process-inbox.sh" ] || return 0
+  bg_line=$(kb_process_cron_line "$VAULT" || true)
+  bg_reason=$(kb_background_reason "$VAULT" "$bg_line") || return 0
+  bg_pending=$(kb_inbox_pending "$VAULT")
+  [ "${bg_pending:-0}" -gt 0 ] 2>/dev/null || return 0
+  bg_state=$(kb_state_dir "$VAULT" 2>/dev/null || true)
+  [ -n "$bg_state" ] && kb_background_due "$bg_state" || return 0
+  bg_batch="${KB_PROCESS_BATCH:-20}"
+  KB_PROCESS_BATCH="$bg_batch" nohup bash "$VAULT/bin/process-inbox.sh" \
+    >> "$bg_state/background.log" 2>&1 < /dev/null &
+  echo "kb: processing the inbox in the background, because $bg_reason (log: $bg_state/background.log)." >&2
+  if [ "$bg_pending" -gt "$bg_batch" ] 2>/dev/null; then
+    echo "kb: $bg_pending files are waiting; each background run takes $bg_batch, at most every ${KB_BACKGROUND_EVERY_MIN:-15} minutes while you use kb." >&2
+  fi
+}
+case "${1:-}" in
+  process|processor|doctor|update|update-skills|cron|init|-h|--help|"") ;;
+  *) trap kb_background_process EXIT ;;
+esac
+
 case "${1:-}" in
   add)
     require_vault
@@ -223,8 +251,23 @@ case "${1:-}" in
   process)
     require_vault
     require_script process-inbox.sh
+    if [ "${2:-}" = "--here" ]; then
+      export KB_PROCESS_FORCE=true
+    elif declare -F kb_processor_is_me >/dev/null && ! kb_processor_is_me "$VAULT"; then
+      echo "kb: $(kb_processor_field "$VAULT" name 2>/dev/null || echo 'another computer') processes this vault's inbox, so this computer leaves it alone." >&2
+      echo "    To process it here just this once: kb process --here" >&2
+      echo "    To make this computer the one that processes it: kb processor here" >&2
+      exit 1
+    fi
     echo "Processing inbox..."
     "$VAULT/bin/process-inbox.sh"
+    ;;
+
+  processor)
+    shift
+    require_vault
+    require_script kb-processor
+    bash "$VAULT/bin/kb-processor" "$@"
     ;;
 
   status)
@@ -317,7 +360,8 @@ case "${1:-}" in
       echo "  kb \"text or URL\"   → save to inbox"
       echo "  kb init            → guided setup: vault, processing agent and model, example note"
       echo "  kb add <file>      → copy file to inbox"
-      echo "  kb process         → process inbox now"
+      echo "  kb process         → process inbox now (--here: even if another computer processes it)"
+      echo "  kb processor       → which computer processes the inbox (here: this one)"
       echo "  kb status          → vault status (--json for agents)"
       echo "  kb get-note <path> → print a note (--max-tokens N, --json)"
       echo "  kb hermes-memory   → KeyBrain as Hermes memory (status | on | off; off by default)"

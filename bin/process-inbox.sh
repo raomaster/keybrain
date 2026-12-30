@@ -24,6 +24,10 @@
 #             only reads and writes notes, and this script archives the
 #             processed inbox files in inbox-processed/ of the state folder
 #             instead of deleting them
+#   KB_PROCESS_BATCH=20   process at most this many inbox files in one run and
+#                         leave the rest for the next one (default: all)
+#   KB_PROCESS_FORCE=true process here even when another computer is this
+#                         vault's processor (see `kb processor`)
 #   KB_OPENCODE_PERMISSION_FLAG  override the OpenCode auto-approve flag that is
 #       detected from `opencode run --help` (set it empty to pass no flag)
 #
@@ -193,6 +197,18 @@ if [ -n "$AGENT_BIN" ] && [ ! -x "$AGENT_BIN" ] && ! command -v "$AGENT_BIN" >/d
   exit 127
 fi
 
+# Only one computer processes a vault that syncs between computers. The first
+# one with files to process takes the role; the others leave the inbox to it.
+if declare -F kb_processor_is_me >/dev/null && [ "${KB_PROCESS_FORCE:-false}" != "true" ]; then
+  if ! kb_processor_is_me "$VAULT"; then
+    log "Inbox left to $(kb_processor_field "$VAULT" name 2>/dev/null || echo 'another computer'), the computer that processes this vault; skipping. Run 'kb processor here' to process it on this computer instead."
+    exit 0
+  fi
+  if [ "$(kb_processor_claim "$VAULT" 2>/dev/null || true)" = "claimed" ]; then
+    log "This computer ($(kb_computer_name)) now processes this vault's inbox."
+  fi
+fi
+
 if ! acquire_lock; then
   log "Another inbox run is still active (lock: $LOCK_DIR); skipping this one."
   exit 0
@@ -205,8 +221,21 @@ while IFS= read -r -d '' f; do
   INBOX_FILES+=("$f")
 done < <(find "$VAULT/inbox" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$VAULT/inbox")/.archive/*" -print0 2>/dev/null)
 
+# A batch takes the oldest files first; the rest wait for the next run.
+KB_PROCESS_BATCH="${KB_PROCESS_BATCH:-}"
+BATCH_NOTE=""
+if [[ "$KB_PROCESS_BATCH" =~ ^[1-9][0-9]*$ ]] && [ "${#INBOX_FILES[@]}" -gt "$KB_PROCESS_BATCH" ]; then
+  SORTED=()
+  while IFS= read -r -d '' f; do
+    [ "${#SORTED[@]}" -lt "$KB_PROCESS_BATCH" ] || break
+    SORTED+=("$f")
+  done < <(printf '%s\0' "${INBOX_FILES[@]}" | sort -z)
+  BATCH_NOTE=" (batch of ${#SORTED[@]}; $(( FILE_COUNT - ${#SORTED[@]} )) wait for the next run)"
+  INBOX_FILES=("${SORTED[@]}")
+fi
+
 log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-log "Processing $FILE_COUNT file(s) in inbox with $KB_PROCESS_AGENT..."
+log "Processing ${#INBOX_FILES[@]} file(s) in inbox with $KB_PROCESS_AGENT$BATCH_NOTE..."
 [ "$KB_PROCESS_PROFILE" = "safe" ] && log "Profile: safe (no shell, no web, inbox archived by this script)"
 [ -n "$KB_PROCESS_MODEL" ] && log "Model: $KB_PROCESS_MODEL"
 [ -n "$KB_PROCESS_VARIANT" ] && log "OpenCode variant: $KB_PROCESS_VARIANT"
@@ -240,6 +269,13 @@ fi
 EXIT_CODE=0
 PROMPT="$PROCESS_PROMPT"
 [ "$KB_PROCESS_PROFILE" = "safe" ] && PROMPT="$SAFE_PROCESS_PROMPT"
+if [ -n "$BATCH_NOTE" ]; then
+  PROMPT="$PROMPT
+
+In this run, process only these files and leave every other file in inbox/ untouched for the next run:"
+  for f in "${INBOX_FILES[@]}"; do PROMPT="$PROMPT
+- inbox/${f#"$VAULT/inbox/"}"; done
+fi
 
 case "$KB_PROCESS_AGENT" in
   opencode)
