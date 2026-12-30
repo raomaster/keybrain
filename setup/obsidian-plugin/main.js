@@ -30,6 +30,12 @@ const TEXT = {
     cmdSelection: 'Send the selected text to the inbox',
     cmdSearch: 'Search your knowledge',
     cmdProcess: 'Process the inbox now',
+    cmdAsk: 'Ask your notes',
+    askTitle: 'Ask KeyBrain',
+    askPlaceholder: 'Ask a question. The answer comes from your notes, with sources.',
+    ask: 'Ask',
+    asking: 'Reading your notes...',
+    sourcesHead: 'Sources',
     menuSend: 'Send to KeyBrain inbox',
     sent: (name) => `Sent to the inbox: ${name}`,
     searchPlaceholder: 'Search by meaning, in any words',
@@ -40,7 +46,27 @@ const TEXT = {
     failed: (msg) => `KeyBrain: ${msg}`,
     desktopOnly: 'This needs the desktop app.',
     status: (n) => (n === 1 ? 'KeyBrain: 1 in inbox' : `KeyBrain: ${n} in inbox`),
-    statusTip: 'Click to process the inbox now',
+    statusTip: 'Click to see KeyBrain status',
+    cmdStatus: 'Show KeyBrain status',
+    statusTitle: 'KeyBrain status',
+    checking: 'Checking KeyBrain...',
+    inboxLine: (n) => (n === 1 ? '1 note waiting in the inbox' : `${n} notes waiting in the inbox`),
+    processNow: 'Process now',
+    indexReady: 'Search: ready',
+    indexMissing: 'Search: no index yet. Fix: kb index',
+    lastChange: (when) => `Last saved change: ${when}`,
+    privateAll: 'Your notes stay on this computer.',
+    sendsTo: (what, provider) => `${what} sends notes to ${provider}.`,
+    unknownModel: (what) => `${what} uses the agent's default model; KeyBrain can't tell if it is local.`,
+    filing: 'Filing the inbox',
+    allGood: 'Everything works.',
+    doctorFailed: (msg) => `The health check couldn't run: ${msg}`,
+    doctorFix: 'Run kb doctor in a terminal to see why.',
+    problemsHead: 'Needs attention',
+    repair: 'Repair what is safe',
+    repairing: 'Repairing...',
+    repaired: 'Repair finished.',
+    mobileStatus: 'Search, ask and repair need the desktop app.',
     settingCommand: 'KeyBrain command',
     settingCommandDesc: 'Leave empty to use bin/kb in this vault.',
     settingResults: 'Search results',
@@ -56,6 +82,12 @@ const TEXT = {
     cmdSelection: 'Enviar el texto seleccionado al inbox',
     cmdSearch: 'Buscar en tu conocimiento',
     cmdProcess: 'Procesar el inbox ahora',
+    cmdAsk: 'Preguntar a tus notas',
+    askTitle: 'Preguntar a KeyBrain',
+    askPlaceholder: 'Haz una pregunta. La respuesta sale de tus notas, con fuentes.',
+    ask: 'Preguntar',
+    asking: 'Leyendo tus notas...',
+    sourcesHead: 'Fuentes',
     menuSend: 'Enviar al inbox de KeyBrain',
     sent: (name) => `Enviado al inbox: ${name}`,
     searchPlaceholder: 'Busca por significado, con tus palabras',
@@ -66,7 +98,27 @@ const TEXT = {
     failed: (msg) => `KeyBrain: ${msg}`,
     desktopOnly: 'Esto necesita la app de escritorio.',
     status: (n) => (n === 1 ? 'KeyBrain: 1 en el inbox' : `KeyBrain: ${n} en el inbox`),
-    statusTip: 'Clic para procesar el inbox ahora',
+    statusTip: 'Clic para ver el estado de KeyBrain',
+    cmdStatus: 'Ver el estado de KeyBrain',
+    statusTitle: 'Estado de KeyBrain',
+    checking: 'Revisando KeyBrain...',
+    inboxLine: (n) => (n === 1 ? '1 nota esperando en el inbox' : `${n} notas esperando en el inbox`),
+    processNow: 'Procesar ahora',
+    indexReady: 'Búsqueda: lista',
+    indexMissing: 'Búsqueda: todavía no hay índice. Arreglo: kb index',
+    lastChange: (when) => `Último cambio guardado: ${when}`,
+    privateAll: 'Tus notas no salen de este equipo.',
+    sendsTo: (what, provider) => `${what} envía las notas a ${provider}.`,
+    unknownModel: (what) => `${what} usa el modelo por defecto del agente; KeyBrain no sabe si es local.`,
+    filing: 'Procesar el inbox',
+    allGood: 'Todo funciona.',
+    doctorFailed: (msg) => `No se pudo revisar la salud de KeyBrain: ${msg}`,
+    doctorFix: 'Ejecuta kb doctor en una terminal para ver por qué.',
+    problemsHead: 'Necesita atención',
+    repair: 'Reparar lo seguro',
+    repairing: 'Reparando...',
+    repaired: 'Reparación terminada.',
+    mobileStatus: 'Buscar, preguntar y reparar necesitan la app de escritorio.',
     settingCommand: 'Comando de KeyBrain',
     settingCommandDesc: 'Déjalo vacío para usar bin/kb de este vault.',
     settingResults: 'Resultados de búsqueda',
@@ -143,6 +195,70 @@ function parseSearch(stdout) {
   } catch (e) {
     return { results: [], error: text.split('\n').pop() };
   }
+}
+
+// parseAsk(stdout) → {answer, sources, error, warning} from `kb ask --json`.
+function parseAsk(stdout) {
+  const text = String(stdout || '').trim();
+  const start = text.indexOf('{');
+  const empty = { answer: '', sources: [], error: '', warning: '' };
+  if (start < 0) return Object.assign(empty, { error: text || 'no output' });
+  try {
+    const data = JSON.parse(text.slice(start));
+    return {
+      answer: String(data.answer || ''),
+      sources: Array.isArray(data.sources) ? data.sources : [],
+      error: String(data.error || ''),
+      warning: String(data.warning || ''),
+    };
+  } catch (e) {
+    return Object.assign(empty, { error: text.split('\n').pop() });
+  }
+}
+
+// parseStatus(stdout) → the object `kb status --json` prints, or {error}.
+function parseStatus(stdout) {
+  const text = String(stdout || '').trim();
+  const start = text.indexOf('{');
+  if (start < 0) return { error: text || 'no output' };
+  try {
+    return JSON.parse(text.slice(start));
+  } catch (e) {
+    return { error: text.split('\n').pop() };
+  }
+}
+
+// parseDoctor(stdout) → {problems: [{level, text, fix}], checked} from `kb doctor`.
+// Each [WARN] or [FAIL] line may be followed by a "Fix:" line.
+function parseDoctor(stdout) {
+  const problems = [];
+  let checked = false;
+  for (const raw of String(stdout || '').split('\n')) {
+    const line = raw.trim();
+    const m = line.match(/^\[(OK|WARN|FAIL)\]\s+(.*)$/);
+    if (m) {
+      checked = true;
+      if (m[1] !== 'OK') problems.push({ level: m[1].toLowerCase(), text: m[2], fix: '' });
+      continue;
+    }
+    const fix = line.match(/^Fix:\s+(.*)$/);
+    if (fix && problems.length && !problems[problems.length - 1].fix) problems[problems.length - 1].fix = fix[1];
+  }
+  return { problems, checked };
+}
+
+// privacySummary(privacy, t) → one or two plain lines on where notes go.
+function privacySummary(privacy, t) {
+  if (!privacy) return [];
+  if (privacy.private) return [t.privateAll];
+  const lines = [];
+  const parts = [[privacy.process, t.filing], [privacy.ask, 'kb ask']];
+  for (const [part, what] of parts) {
+    if (!part) continue;
+    if (part.local === false) lines.push(t.sendsTo(what, part.provider));
+    else if (part.local !== true) lines.push(t.unknownModel(what));
+  }
+  return [...new Set(lines)];
 }
 
 // lastLine(text) → the last line that says something, for a short notice.
@@ -224,6 +340,140 @@ class SearchModal extends SuggestModal {
   }
 }
 
+// Asks a question and shows the answer with the notes it cites. The answer
+// is shown as plain text, never run as Markdown or HTML: it can quote notes
+// that came from the web.
+class AskModal extends Modal {
+  constructor(app, plugin) {
+    super(app);
+    this.plugin = plugin;
+  }
+
+  onOpen() {
+    const t = this.plugin.t;
+    this.titleEl.setText(t.askTitle);
+    const area = this.contentEl.createEl('textarea', { cls: 'keybrain-capture', attr: { rows: '3', placeholder: t.askPlaceholder } });
+    const row = this.contentEl.createDiv({ cls: 'keybrain-capture-row' });
+    const button = row.createEl('button', { text: t.ask, cls: 'mod-cta' });
+    const out = this.contentEl.createDiv({ cls: 'keybrain-answer' });
+    const ask = async () => {
+      const question = area.value.trim();
+      if (!question || this.busy) return;
+      this.busy = true;
+      button.disabled = true;
+      out.empty();
+      out.createDiv({ text: t.asking, cls: 'keybrain-result-path' });
+      const result = await this.plugin.ask(question);
+      this.busy = false;
+      button.disabled = false;
+      this.show(out, result);
+    };
+    button.addEventListener('click', ask);
+    area.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Enter' && (evt.metaKey || evt.ctrlKey || !evt.shiftKey)) {
+        evt.preventDefault();
+        ask();
+      }
+    });
+    setTimeout(() => area.focus(), 0);
+  }
+
+  show(out, result) {
+    const t = this.plugin.t;
+    out.empty();
+    if (result.answer) out.createDiv({ text: result.answer, cls: 'keybrain-answer-text' });
+    if (result.error || result.warning) out.createDiv({ text: result.error || result.warning, cls: 'keybrain-result-path' });
+    if (!result.sources.length) return;
+    out.createDiv({ text: t.sourcesHead, cls: 'keybrain-result-title' });
+    const list = out.createEl('ol', { cls: 'keybrain-sources' });
+    for (const src of result.sources) {
+      const item = list.createEl('li', { attr: { value: String(src.n) } });
+      const link = item.createEl('a', { text: src.title || src.path, href: '#' });
+      link.addEventListener('click', async (evt) => {
+        evt.preventDefault();
+        const file = this.app.vault.getAbstractFileByPath(normalizePath(src.path));
+        if (file) {
+          await this.app.workspace.getLeaf(false).openFile(file);
+          this.close();
+        } else new Notice(src.path);
+      });
+      item.createSpan({ text: ` ${src.path}`, cls: 'keybrain-result-path' });
+    }
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+class StatusModal extends Modal {
+  constructor(app, plugin) {
+    super(app);
+    this.plugin = plugin;
+  }
+
+  onOpen() {
+    this.titleEl.setText(this.plugin.t.statusTitle);
+    this.render();
+  }
+
+  async render() {
+    const t = this.plugin.t;
+    const el = this.contentEl;
+    el.empty();
+    const inbox = el.createDiv({ cls: 'keybrain-status-row' });
+    inbox.createSpan({ text: t.inboxLine(this.plugin.inboxPending()) });
+    if (!obsidian.Platform.isDesktopApp) {
+      el.createDiv({ text: t.mobileStatus, cls: 'keybrain-result-path' });
+      return;
+    }
+    const processBtn = inbox.createEl('button', { text: t.processNow });
+    processBtn.addEventListener('click', async () => {
+      processBtn.disabled = true;
+      await this.plugin.processInbox();
+      this.render();
+    });
+    const wait = el.createDiv({ text: t.checking, cls: 'keybrain-result-path' });
+    const report = await this.plugin.status();
+    wait.remove();
+    if (report.error) el.createDiv({ text: t.failed(report.error), cls: 'keybrain-result-path' });
+    const info = report.status || {};
+    if (info.search_index) el.createDiv({ text: info.search_index.exists ? t.indexReady : t.indexMissing });
+    if (info.last_commit && info.last_commit.relative) el.createDiv({ text: t.lastChange(info.last_commit.relative) });
+    for (const line of privacySummary(info.privacy, t)) el.createDiv({ text: line });
+    if (report.doctorError) {
+      const box = el.createDiv({ cls: 'keybrain-problem-fail' });
+      box.createDiv({ text: t.doctorFailed(report.doctorError) });
+      box.createDiv({ text: t.doctorFix, cls: 'keybrain-result-path' });
+      return;
+    }
+    if (!report.checked) return;
+    if (!report.problems.length) {
+      el.createDiv({ text: t.allGood, cls: 'keybrain-result-title keybrain-status-ok' });
+      return;
+    }
+    el.createDiv({ text: t.problemsHead, cls: 'keybrain-result-title keybrain-status-head' });
+    const list = el.createEl('ul', { cls: 'keybrain-problems' });
+    for (const p of report.problems) {
+      const item = list.createEl('li', { cls: `keybrain-problem-${p.level}` });
+      item.createDiv({ text: p.text });
+      if (p.fix) item.createDiv({ text: p.fix, cls: 'keybrain-result-path' });
+    }
+    const row = el.createDiv({ cls: 'keybrain-capture-row' });
+    const repairBtn = row.createEl('button', { text: t.repair, cls: 'mod-cta' });
+    repairBtn.addEventListener('click', async () => {
+      repairBtn.disabled = true;
+      repairBtn.setText(t.repairing);
+      await this.plugin.repair();
+      this.render();
+    });
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
 class KeyBrainSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -266,6 +516,8 @@ class KeyBrainPlugin extends Plugin {
     });
     this.addCommand({ id: 'search', name: t.cmdSearch, callback: () => this.openSearch() });
     this.addCommand({ id: 'process-inbox', name: t.cmdProcess, callback: () => this.processInbox() });
+    this.addCommand({ id: 'ask', name: t.cmdAsk, callback: () => this.openAsk() });
+    this.addCommand({ id: 'status', name: t.cmdStatus, callback: () => new StatusModal(this.app, this).open() });
 
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor) => {
       const text = editor.getSelection();
@@ -280,7 +532,7 @@ class KeyBrainPlugin extends Plugin {
     this.statusEl = this.addStatusBarItem();
     this.statusEl.addClass('keybrain-status');
     this.statusEl.setAttribute('aria-label', t.statusTip);
-    this.statusEl.addEventListener('click', () => this.processInbox());
+    this.statusEl.addEventListener('click', () => new StatusModal(this.app, this).open());
     const refresh = () => this.refreshStatus();
     this.app.workspace.onLayoutReady(refresh);
     for (const name of ['create', 'delete', 'rename']) this.registerEvent(this.app.vault.on(name, refresh));
@@ -325,10 +577,38 @@ class KeyBrainPlugin extends Plugin {
     new Notice(this.t.sent(file.name));
   }
 
+  inboxPending() {
+    return inboxCount(this.app.vault.getFiles().map((f) => f.path), INBOX);
+  }
+
   refreshStatus() {
     if (!this.statusEl) return;
-    const n = inboxCount(this.app.vault.getFiles().map((f) => f.path), INBOX);
-    this.statusEl.setText(this.t.status(n));
+    this.statusEl.setText(this.t.status(this.inboxPending()));
+  }
+
+  // kb status --json and kb doctor together, for the status window.
+  async status() {
+    const report = { status: null, problems: [], checked: false, error: '', doctorError: '' };
+    const [status, doctor] = await Promise.allSettled([this.runKb(['status', '--json']), this.runKb(['doctor'])]);
+    if (status.status === 'fulfilled') {
+      report.status = parseStatus(status.value.stdout);
+      if (report.status.error) report.error = report.status.error;
+    } else report.error = status.reason.message;
+    if (doctor.status === 'fulfilled') {
+      Object.assign(report, parseDoctor(doctor.value.stdout));
+      if (!report.checked) report.doctorError = lastLine(doctor.value.stdout) || `exit ${doctor.value.code}`;
+    } else report.doctorError = doctor.reason.message;
+    return report;
+  }
+
+  // kb doctor --fix: repairs only what is safe (folders, permissions, Python parts).
+  async repair() {
+    try {
+      const out = await this.runKb(['doctor', '--fix']);
+      new Notice(out.code === 0 ? this.t.repaired : this.t.failed(lastLine(out.stdout)), 8000);
+    } catch (e) {
+      new Notice(this.t.failed(e.message), 10000);
+    }
   }
 
   vaultPath() {
@@ -377,6 +657,24 @@ class KeyBrainPlugin extends Plugin {
     }
   }
 
+  openAsk() {
+    if (!obsidian.Platform.isDesktopApp) {
+      new Notice(this.t.desktopOnly);
+      return;
+    }
+    new AskModal(this.app, this).open();
+  }
+
+  // Runs `kb ask --json`; on failure the result carries the error to show.
+  async ask(question) {
+    try {
+      const out = await this.runKb(['ask', question, '--json']);
+      return parseAsk(out.stdout);
+    } catch (e) {
+      return { answer: '', sources: [], error: e.message, warning: '' };
+    }
+  }
+
   async processInbox() {
     if (this.processing) return;
     this.processing = true;
@@ -395,5 +693,8 @@ class KeyBrainPlugin extends Plugin {
   }
 }
 
-KeyBrainPlugin.helpers = { noteName, uniquePath, inboxCount, kbInvocation, extraPath, parseSearch, lastLine, language, TEXT };
+KeyBrainPlugin.helpers = {
+  noteName, uniquePath, inboxCount, kbInvocation, extraPath, parseSearch, parseAsk,
+  parseStatus, parseDoctor, privacySummary, lastLine, language, TEXT,
+};
 module.exports = KeyBrainPlugin;
