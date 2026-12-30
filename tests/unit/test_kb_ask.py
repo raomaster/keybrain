@@ -143,6 +143,8 @@ def test_uncited_answer_lists_every_source_to_check(tmp_path):
     vault, agents = setup(tmp_path)
     result = ask(tmp_path, vault, "cron", agents=agents, KB_TEST_ANSWER="uncited")
     assert "cites no note" in result.stdout
+    data = json.loads(ask(tmp_path, vault, "cron", "--json", agents=agents, KB_TEST_ANSWER="uncited").stdout)
+    assert data["answer"] == "No estoy seguro." and "cites no note" in data["warning"]
     assert "[3] wiki/otro.md" in result.stdout
 
 
