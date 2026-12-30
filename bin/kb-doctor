@@ -163,7 +163,7 @@ check_runtime() {
   if [ -d "$CHROMADB" ]; then
     ok "ChromaDB directory exists: $CHROMADB"
   else
-    warn "ChromaDB directory missing: $CHROMADB; run kb-index after setup"
+    warn "ChromaDB directory missing: $CHROMADB; run kb index after setup"
   fi
 }
 

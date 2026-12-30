@@ -82,7 +82,7 @@ def test_hybrid_without_keyword_index_falls_back(tmp_path):
     data = json.loads(out.stdout)
     assert data["mode"] == "vector"
     assert data["results"]
-    assert "run kb-index" in out.stderr
+    assert "run kb index" in out.stderr
 
 
 def test_default_search_has_no_mode_field(tmp_path):

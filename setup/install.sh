@@ -19,6 +19,7 @@ PROCESS_AGENT=""
 NON_INTERACTIVE=false
 SKIP_OBSIDIAN=false
 SKIP_GIT=false
+VAULT_COPIED=false
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VAULT_REPO_DIR="$(dirname "$SCRIPT_DIR")"
 GREEN='\033[0;32m'
@@ -597,6 +598,7 @@ if [ "$VAULT_REPO_DIR" != "$VAULT_DIR" ]; then
   else
     log "Copying vault to $VAULT_DIR..."
     copy_framework_to_vault "$VAULT_REPO_DIR" "$VAULT_DIR"
+    VAULT_COPIED=true
   fi
 else
   log "Already at vault: $VAULT_DIR"
@@ -806,19 +808,18 @@ if [ "$SKIP_GIT" = true ]; then
 elif [ ! -d ".git" ]; then
   init_vault_git "$VAULT_DIR"
   log "Git initialized."
-  echo ""
-  warn "To connect with GitHub:"
-  warn "  1. Install gh CLI: brew install gh"
-  warn "  2. Authenticate: gh auth login"
-  warn "  3. Create repo: gh repo create keybrain-vault --private --source=. --remote=origin --push"
+  log "Optional backup to a private GitHub repo: gh repo create keybrain-vault --private --source=. --remote=origin --push"
 else
   log "Git already initialized."
 fi
 
 # ── 14. SSH for GitHub ─────────────────────────────────────
-step "Verifying SSH for GitHub"
-if ! ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null; then
-  warn "Could not add GitHub to known_hosts. Check your connection."
+# Only for people who already use SSH: nothing to do on a fresh computer.
+if [ -d "$HOME/.ssh" ] && ! ssh-keygen -F github.com >/dev/null 2>&1; then
+  step "Verifying SSH for GitHub"
+  if ! ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null; then
+    warn "Could not add GitHub to known_hosts. Check your connection."
+  fi
 fi
 
 # ── 15. Open Obsidian ──────────────────────────────────────
@@ -826,6 +827,17 @@ if [ "$SKIP_OBSIDIAN" = false ] && [ "$PLATFORM" = "macos" ] && [ -d "/Applicati
   step "Opening vault in Obsidian"
   log "Opening Obsidian with vault..."
   open -a Obsidian "$VAULT_DIR" 2>/dev/null || true
+fi
+
+# The agents' skills were just installed from this new vault: record its
+# version, so the first kb command doesn't refresh them a second time.
+if [ "$VAULT_COPIED" = true ] && [ -f "$VAULT_DIR/bin/kb-lib.sh" ] && [ -f "$VAULT_DIR/VERSION" ]; then
+  (
+    # shellcheck source=../bin/kb-lib.sh
+    . "$VAULT_DIR/bin/kb-lib.sh"
+    state=$(kb_state_or_legacy "$VAULT_DIR")
+    mkdir -p "$state" && printf '%s\n' "$(tr -d '[:space:]' < "$VAULT_DIR/VERSION")" > "$state/skills-version"
+  ) 2>/dev/null || true
 fi
 
 # ── Summary ────────────────────────────────────────────────

@@ -54,7 +54,7 @@ def open_collection(client, model: str = None, quiet: bool = False) -> tuple:
                               file=sys.stderr)
                     return client.get_or_create_collection("knowledge"), None, None
         if not quiet:
-            print(f"Note: the {model} index is not built yet; run kb-index to build it. "
+            print(f"Note: the {model} index is not built yet; run kb index to build it. "
                   "Showing results from the default index.", file=sys.stderr)
     return client.get_or_create_collection("knowledge"), None, None
 
@@ -143,7 +143,7 @@ def find(col, query: str, n_results: int, doc_type: str = None,
                      embedder), "vector"
     kw = kb_keyword.connect(DB_PATH) if kb_keyword else None
     if kw is None:
-        print("Note: exact-word index not found; run kb-index to build it. "
+        print("Note: exact-word index not found; run kb index to build it. "
               "Showing vector results only.", file=sys.stderr)
         return fetch(col, query, n_results, doc_type, min_score, unique_files,
                      embedder), "vector"
@@ -222,9 +222,9 @@ def search(query: str, n_results: int = 6, doc_type: str = None,
 
     if total == 0:
         if as_json:
-            emit_json({"query": query, "results": [], "total_indexed": 0, "error": "Index is empty. Run: kb-index"})
+            emit_json({"query": query, "results": [], "total_indexed": 0, "error": "Index is empty. Run: kb index"})
         else:
-            print("Index is empty. Run: kb-index")
+            print("Index is empty. Run: kb index")
         sys.exit(0)
 
     hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid,

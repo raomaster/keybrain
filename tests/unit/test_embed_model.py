@@ -199,7 +199,7 @@ def test_search_falls_back_until_the_model_index_exists(tmp_path):
     env["KB_EMBED_MODEL"] = MODEL
     result = run("kb-search-semantic.py", ["vector database", "--json"], env)
     assert result.returncode == 0, result.stderr
-    assert "is not built yet; run kb-index" in result.stderr
+    assert "is not built yet; run kb index" in result.stderr
     data = json.loads(result.stdout)
     assert data["model"] == "default"
     assert data["results"]

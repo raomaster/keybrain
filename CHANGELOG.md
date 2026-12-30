@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.
 
 ### Fixed
+- The installer stopped at its last step on a computer where git had no name or email yet. That first vault commit is now signed "KeyBrain", with a line on how to set your own; the git config is not changed.
+- On a fresh computer the installer no longer prints an error about `~/.ssh/known_hosts` (the GitHub SSH step now runs only if you use SSH, and never adds github.com twice), and the first `kb` command after installing no longer refreshes the skills it just installed.
+- `kb -h` and `kb --help` saved a note called "-h" or "--help"; they now show the help.
 - `kb cron install` failed on macOS when KeyBrain's cron block was already in the crontab (macOS `awk` refused the block).
 
 ### Added
