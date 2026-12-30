@@ -6,6 +6,7 @@ Use KeyBrain from Obsidian, without a terminal.
 - **Send the selection:** select text, right-click, "Send the selected text to the inbox".
 - **Send a note:** right-click a note in the file list, "Send to KeyBrain inbox".
 - **Search your knowledge:** the command "Search your knowledge" searches by meaning, like `kb search`. Pick a result to open it.
+- **Ask your notes:** the command "Ask your notes". You get an answer written from your own notes, with the notes it cites; click one to open it. It runs `kb ask`, so it uses the agent and model you chose in `kb init`.
 - **Process the inbox now:** the command, or a click on "KeyBrain: N in inbox" in the status bar.
 
 The plugin speaks English or Spanish, following Obsidian's language.

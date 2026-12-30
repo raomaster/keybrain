@@ -30,6 +30,12 @@ const TEXT = {
     cmdSelection: 'Send the selected text to the inbox',
     cmdSearch: 'Search your knowledge',
     cmdProcess: 'Process the inbox now',
+    cmdAsk: 'Ask your notes',
+    askTitle: 'Ask KeyBrain',
+    askPlaceholder: 'Ask a question. The answer comes from your notes, with sources.',
+    ask: 'Ask',
+    asking: 'Reading your notes...',
+    sourcesHead: 'Sources',
     menuSend: 'Send to KeyBrain inbox',
     sent: (name) => `Sent to the inbox: ${name}`,
     searchPlaceholder: 'Search by meaning, in any words',
@@ -56,6 +62,12 @@ const TEXT = {
     cmdSelection: 'Enviar el texto seleccionado al inbox',
     cmdSearch: 'Buscar en tu conocimiento',
     cmdProcess: 'Procesar el inbox ahora',
+    cmdAsk: 'Preguntar a tus notas',
+    askTitle: 'Preguntar a KeyBrain',
+    askPlaceholder: 'Haz una pregunta. La respuesta sale de tus notas, con fuentes.',
+    ask: 'Preguntar',
+    asking: 'Leyendo tus notas...',
+    sourcesHead: 'Fuentes',
     menuSend: 'Enviar al inbox de KeyBrain',
     sent: (name) => `Enviado al inbox: ${name}`,
     searchPlaceholder: 'Busca por significado, con tus palabras',
@@ -145,6 +157,25 @@ function parseSearch(stdout) {
   }
 }
 
+// parseAsk(stdout) → {answer, sources, error, warning} from `kb ask --json`.
+function parseAsk(stdout) {
+  const text = String(stdout || '').trim();
+  const start = text.indexOf('{');
+  const empty = { answer: '', sources: [], error: '', warning: '' };
+  if (start < 0) return Object.assign(empty, { error: text || 'no output' });
+  try {
+    const data = JSON.parse(text.slice(start));
+    return {
+      answer: String(data.answer || ''),
+      sources: Array.isArray(data.sources) ? data.sources : [],
+      error: String(data.error || ''),
+      warning: String(data.warning || ''),
+    };
+  } catch (e) {
+    return Object.assign(empty, { error: text.split('\n').pop() });
+  }
+}
+
 // lastLine(text) → the last line that says something, for a short notice.
 function lastLine(text) {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
@@ -224,6 +255,72 @@ class SearchModal extends SuggestModal {
   }
 }
 
+// Asks a question and shows the answer with the notes it cites. The answer
+// is shown as plain text, never run as Markdown or HTML: it can quote notes
+// that came from the web.
+class AskModal extends Modal {
+  constructor(app, plugin) {
+    super(app);
+    this.plugin = plugin;
+  }
+
+  onOpen() {
+    const t = this.plugin.t;
+    this.titleEl.setText(t.askTitle);
+    const area = this.contentEl.createEl('textarea', { cls: 'keybrain-capture', attr: { rows: '3', placeholder: t.askPlaceholder } });
+    const row = this.contentEl.createDiv({ cls: 'keybrain-capture-row' });
+    const button = row.createEl('button', { text: t.ask, cls: 'mod-cta' });
+    const out = this.contentEl.createDiv({ cls: 'keybrain-answer' });
+    const ask = async () => {
+      const question = area.value.trim();
+      if (!question || this.busy) return;
+      this.busy = true;
+      button.disabled = true;
+      out.empty();
+      out.createDiv({ text: t.asking, cls: 'keybrain-result-path' });
+      const result = await this.plugin.ask(question);
+      this.busy = false;
+      button.disabled = false;
+      this.show(out, result);
+    };
+    button.addEventListener('click', ask);
+    area.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Enter' && (evt.metaKey || evt.ctrlKey || !evt.shiftKey)) {
+        evt.preventDefault();
+        ask();
+      }
+    });
+    setTimeout(() => area.focus(), 0);
+  }
+
+  show(out, result) {
+    const t = this.plugin.t;
+    out.empty();
+    if (result.answer) out.createDiv({ text: result.answer, cls: 'keybrain-answer-text' });
+    if (result.error || result.warning) out.createDiv({ text: result.error || result.warning, cls: 'keybrain-result-path' });
+    if (!result.sources.length) return;
+    out.createDiv({ text: t.sourcesHead, cls: 'keybrain-result-title' });
+    const list = out.createEl('ol', { cls: 'keybrain-sources' });
+    for (const src of result.sources) {
+      const item = list.createEl('li', { attr: { value: String(src.n) } });
+      const link = item.createEl('a', { text: src.title || src.path, href: '#' });
+      link.addEventListener('click', async (evt) => {
+        evt.preventDefault();
+        const file = this.app.vault.getAbstractFileByPath(normalizePath(src.path));
+        if (file) {
+          await this.app.workspace.getLeaf(false).openFile(file);
+          this.close();
+        } else new Notice(src.path);
+      });
+      item.createSpan({ text: ` ${src.path}`, cls: 'keybrain-result-path' });
+    }
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
 class KeyBrainSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -266,6 +363,7 @@ class KeyBrainPlugin extends Plugin {
     });
     this.addCommand({ id: 'search', name: t.cmdSearch, callback: () => this.openSearch() });
     this.addCommand({ id: 'process-inbox', name: t.cmdProcess, callback: () => this.processInbox() });
+    this.addCommand({ id: 'ask', name: t.cmdAsk, callback: () => this.openAsk() });
 
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor) => {
       const text = editor.getSelection();
@@ -377,6 +475,24 @@ class KeyBrainPlugin extends Plugin {
     }
   }
 
+  openAsk() {
+    if (!obsidian.Platform.isDesktopApp) {
+      new Notice(this.t.desktopOnly);
+      return;
+    }
+    new AskModal(this.app, this).open();
+  }
+
+  // Runs `kb ask --json`; on failure the result carries the error to show.
+  async ask(question) {
+    try {
+      const out = await this.runKb(['ask', question, '--json']);
+      return parseAsk(out.stdout);
+    } catch (e) {
+      return { answer: '', sources: [], error: e.message, warning: '' };
+    }
+  }
+
   async processInbox() {
     if (this.processing) return;
     this.processing = true;
@@ -395,5 +511,5 @@ class KeyBrainPlugin extends Plugin {
   }
 }
 
-KeyBrainPlugin.helpers = { noteName, uniquePath, inboxCount, kbInvocation, extraPath, parseSearch, lastLine, language, TEXT };
+KeyBrainPlugin.helpers = { noteName, uniquePath, inboxCount, kbInvocation, extraPath, parseSearch, parseAsk, lastLine, language, TEXT };
 module.exports = KeyBrainPlugin;

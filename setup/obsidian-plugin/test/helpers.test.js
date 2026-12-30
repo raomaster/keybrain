@@ -68,3 +68,12 @@ test('Spanish speakers get Spanish', () => {
   assert.equal(h.language(), 'en');
   for (const key of Object.keys(h.TEXT.en)) assert.ok(key in h.TEXT.es, `missing es text: ${key}`);
 });
+
+test('parseAsk reads kb ask --json, with noise before it', () => {
+  const ok = h.parseAsk('kb: refreshing skills\n{"answer":"A [1]","sources":[{"n":1,"path":"p.md","title":"P"}],"warning":"cites no note"}');
+  assert.equal(ok.answer, 'A [1]');
+  assert.equal(ok.sources[0].path, 'p.md');
+  assert.equal(ok.warning, 'cites no note');
+  assert.equal(h.parseAsk('').error, 'no output');
+  assert.equal(h.parseAsk('Traceback\nboom').error, 'Traceback\nboom');
+});

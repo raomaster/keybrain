@@ -32,3 +32,15 @@
 .keybrain-status {
   cursor: pointer;
 }
+.keybrain-answer {
+  margin-top: var(--size-4-3);
+  user-select: text;
+}
+.keybrain-answer-text {
+  white-space: pre-wrap;
+  margin-bottom: var(--size-4-3);
+}
+.keybrain-sources {
+  margin-top: var(--size-4-1);
+  padding-left: var(--size-4-6);
+}

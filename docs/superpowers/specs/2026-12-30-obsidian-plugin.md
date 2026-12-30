@@ -84,3 +84,13 @@ once per version through `kb-update-skills`, which every update already calls.
   `kb-obsidian --if-needed` and writes the same state file
   (`%LOCALAPPDATA%\KeyBrain\vaults\<id>\obsidian-plugin`), so turning the
   plugin off or deleting it in Obsidian holds after `kb update` on Windows too.
+
+## Ask your notes (0.2.0)
+
+- New command "Ask your notes": it runs `kb ask --json` and shows the answer
+  with the notes it cites, each one a link that opens the note. Same agent,
+  model and privacy as `kb ask` (see 2026-12-30-kb-ask.md and
+  2026-12-30-private-mode.md).
+- The answer is shown as plain text, not rendered as Markdown or HTML,
+  because it can quote notes that came from the web.
+- Desktop only, like search: it runs a program.

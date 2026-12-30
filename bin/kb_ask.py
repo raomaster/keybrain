@@ -217,8 +217,8 @@ def main(argv=None):
         payload["sources"] = [{"n": n, "path": hits[n - 1].get("path", ""),
                                "title": hits[n - 1].get("title", "")} for n in numbers]
         if args.json:
-            if message and not payload["answer"]:
-                payload["error"] = message
+            if message:
+                payload["error" if not payload["answer"] else "warning"] = message
             print(json.dumps(payload, ensure_ascii=False, indent=2))
         else:
             if payload["answer"]:
