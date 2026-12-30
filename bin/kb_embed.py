@@ -25,6 +25,10 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+# onnxruntime sends usage events to Microsoft unless this is set before it
+# starts (see TELEMETRY_OFF in kb_paths.py). A value you set yourself wins.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+
 DEFAULT = "default"
 BASE_URL = "https://huggingface.co"
 
