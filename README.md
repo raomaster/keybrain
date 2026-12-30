@@ -40,7 +40,7 @@ I want to install KeyBrain — persistent memory and research base for my AI cod
 
 During installation, KeyBrain detects OpenCode and Claude Code and asks which agent should power `kb process`. OpenCode is the recommended default for corporate environments where Claude is not approved.
 
-To change those choices later, run `kb init`. It asks which vault to use, which agent processes the inbox and with which model, shows every change before saving it, and can add an example note and process it so you see the result. The agent and model go to the KeyBrain lines of your shell profile, with a copy kept in `logs/init-backup/`. It never touches your notes. For scripts: `kb init --agent claude --model provider/model --yes`.
+To change those choices later, run `kb init`. It asks which vault to use, which agent processes the inbox and with which model, shows every change before saving it, and can add an example note and process it so you see the result. The agent and model go to the KeyBrain lines of your shell profile, with a copy kept in `init-backup/` of this computer's state folder (see [Where KeyBrain keeps its own files](#where-keybrain-keeps-its-own-files)). It never touches your notes. For scripts: `kb init --agent claude --model provider/model --yes`.
 
 **Requirements:** macOS, Linux, or Windows 10/11. Python 3.12+ installed automatically.
 
@@ -111,7 +111,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb doctor --fix` | Repair what is safe to repair (missing vault folders, an empty wiki index, commands that lost their executable bit), then check. Never deletes or overwrites a file |
 | `kb cron status` | Verify process/dream cron jobs and the configured processing model |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
-| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `logs/update-backup/`, and changes nothing if the download fails. From 0.6.0 on it checks the release package against its published SHA-256 checksums and stops if they don't match |
+| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `update-backup/` of this computer's state folder, and changes nothing if the download fails. From 0.6.0 on it checks the release package against its published SHA-256 checksums and stops if they don't match |
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
 | `kb update --to 0.4.1` | Install a given release, also an older one. Use it to go back when the last update was made by KeyBrain older than 0.5.0, which kept no backup. The current files are backed up first |
 | `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
@@ -189,8 +189,8 @@ number of notes, minimum relevance and timeout can be changed; see
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `KB_VAULT` | `$HOME/Knowledge` | Vault location. When unset, `kb` uses the path in `~/.config/keybrain/vault` (written by the installer), then `$HOME/Knowledge`, then the vault its own script lives in, and stops with a clear error if none is a KeyBrain vault |
-| `KB_VENV` | `$KB_VAULT/.venv` | Python virtual environment location |
-| `KB_CHROMADB` | `$KB_VAULT/.chromadb` | ChromaDB index location |
+| `KB_VENV` | `$KB_VAULT/.venv` | Python virtual environment location. Also read from `~/.config/keybrain/config` |
+| `KB_CHROMADB` | `$KB_VAULT/.chromadb` | ChromaDB index location. Also read from `~/.config/keybrain/config` |
 | `KB_PROCESS_AGENT` | `opencode` | Agent backend for `kb process` (`opencode` or `claude`) |
 | `KB_PROCESS_MODEL` | agent default | Model used by the inbox processing cron |
 | `KB_PROCESS_VARIANT` | unset | OpenCode model variant / reasoning effort |
@@ -198,8 +198,8 @@ number of notes, minimum relevance and timeout can be changed; see
 | `KB_PROCESS_MAX_BUDGET_USD` | unset | Claude Code print-mode spend cap |
 | `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
 | `KB_EMBED_MODEL` | `default` | `multilingual-e5-small` uses a multilingual model in its own index (see below); also read from `~/.config/keybrain/embed-model` |
-| `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `logs/inbox-processed/` instead of deleted |
-| `KB_PROCESS_ARCHIVE` | `true` | Before the agent runs, copy the inbox files to `inbox/.archive/<timestamp>/` so a file the agent deletes or rewrites by mistake can be recovered. `false` turns it off. The copies are not processed or indexed; delete old ones when you no longer need them |
+| `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `inbox-processed/` of this computer's state folder instead of deleted |
+| `KB_PROCESS_ARCHIVE` | `true` | Before the agent runs, copy the inbox files to `inbox-archive/<timestamp>/` in this computer's state folder so a file the agent deletes or rewrites by mistake can be recovered. `false` turns it off. The copies are not processed or indexed; delete old ones when you no longer need them |
 | `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |
 
 ```bash
@@ -213,6 +213,19 @@ export PATH="$KB_VAULT/bin:$PATH"
 ```
 
 `kb-dream` is deterministic and does not call an LLM, so model settings only apply to `process-inbox.sh`.
+
+`~/.config/keybrain/config` holds `KB_VENV` and `KB_CHROMADB` for this computer, one `KEY=value` per line, so cron, agents and new terminals use the same folders as your shell. The installer writes it, and `kb` adds there what your terminal sets and the file doesn't have yet. It never changes a value you saved, and a variable set in the environment always wins.
+
+### Where KeyBrain keeps its own files
+
+Backups, logs and safety copies belong to the computer that made them, so KeyBrain keeps them outside the vault, in this computer's state folder:
+
+- `~/.local/share/keybrain/vaults/<id>/` (or `$XDG_DATA_HOME/keybrain/vaults/<id>/`)
+- `%LOCALAPPDATA%\KeyBrain\vaults\<id>\` on Windows
+
+It holds `update-backup/`, `skills-backup/`, `init-backup/`, `inbox-archive/`, `inbox-processed/`, `process.log`, the cron logs and `migration.log`. The `<id>` is saved in the vault, in `.keybrain/id`, so every computer that opens the same vault finds its own folder. `kb doctor` shows where it is.
+
+KeyBrain 0.5.x kept these in the vault's `logs/` and `inbox/.archive/`. From 0.6.0 on, KeyBrain moves them by itself after `kb update`: each one is copied, compared and only then removed from the vault, and your notes are never touched. Run from a terminal, `kb` also points KeyBrain's own crontab lines at the new log folder, keeping a copy of the old crontab in `crontab-backup/`. `KB_MIGRATE=false` turns the move off, and `KB_MIGRATE_CRONTAB=false` leaves the crontab alone.
 
 Only one inbox run works at a time: if cron starts a run while another is still processing, the new one logs that and exits.
 

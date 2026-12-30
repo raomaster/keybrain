@@ -60,7 +60,7 @@ def test_without_a_terminal_it_asks_for_yes_and_changes_nothing(tmp_path):
     assert not (home / ".config").exists()
 
 
-def test_yes_saves_agent_model_and_vault_with_backup(tmp_path):
+def test_yes_saves_agent_model_and_vault_with_backup(tmp_path, kb_state):
     vault = make_vault(tmp_path)
     env, home = make_env(tmp_path, vault)
     r = run(env, "--agent", "claude", "--model", "anthropic/some-model", "--yes")
@@ -70,7 +70,9 @@ def test_yes_saves_agent_model_and_vault_with_backup(tmp_path):
     assert 'export KB_PROCESS_MODEL="anthropic/some-model"' in profile
     assert "alias ll='ls -l'" in profile and 'export KB_VAULT="/somewhere"' in profile
     assert profile.count("KB_PROCESS_AGENT") == 1
-    backups = list((vault / "logs" / "init-backup").rglob(".zshrc"))
+    # The copy goes to this computer's state folder, not to the vault.
+    assert not (vault / "logs").exists()
+    backups = list((kb_state(vault) / "init-backup").rglob(".zshrc"))
     assert backups and backups[0].read_text() == PROFILE
     assert (home / ".config/keybrain/vault").read_text().strip() == str(vault)
     assert not [p for p in (vault / "inbox").iterdir()]  # no example unless asked

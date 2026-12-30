@@ -16,7 +16,8 @@ It asks three things: which vault to use, which agent processes the inbox and
 with which model. Then it can add an example note and process it, so you see
 the result in a few minutes. Before saving it shows every change. The agent
 and model go to the KeyBrain lines of your shell profile (the same lines the
-installer writes); a copy of the profile is kept in logs/init-backup/ first.
+installer writes); a copy of the profile is kept first in init-backup/ of this computer's
+KeyBrain state folder (see bin/kb_paths.py).
 Notes, wiki and decisions are never touched.
 """
 
@@ -30,6 +31,12 @@ import sys
 import time
 from pathlib import Path
 from typing import Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import kb_paths
+except ImportError:  # pragma: no cover - only if bin/ is incomplete
+    kb_paths = None
 
 AGENTS = {"opencode": "OpenCode", "claude": "Claude Code"}
 MODEL_RE = re.compile(r"^[A-Za-z0-9._:/@+-]{1,200}$")
@@ -263,10 +270,14 @@ def run(argv: list) -> int:
 
     if profile_changes:
         if profile.exists():
-            backup = vault / "logs" / "init-backup" / time.strftime("%Y%m%d-%H%M%S")
+            # The profile belongs to this computer: its copy goes to this
+            # computer's state folder, not into the synced vault.
+            state = kb_paths.state_dir(vault) if kb_paths else None
+            root = state / "init-backup" if state else vault / "logs" / "init-backup"
+            backup = root / time.strftime("%Y%m%d-%H%M%S")
             backup.mkdir(parents=True, exist_ok=True)
             shutil.copy2(profile, backup / profile.name)
-            print(f"Copy of {profile.name} kept in {backup.relative_to(vault)}/")
+            print(f"Copy of {profile.name} kept in {backup}/")
         profile.write_text(new_profile, encoding="utf-8")
         print(f"Saved agent and model in {profile}")
     if vault_change:

@@ -34,3 +34,6 @@ logs/
 # Google Drive Desktop temp files
 .tmp.driveupload/
 .tmp.drivedownload/
+
+# Vault id (the source checkout doubles as a test vault)
+.keybrain/

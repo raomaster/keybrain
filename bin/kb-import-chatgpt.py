@@ -26,7 +26,14 @@ from datetime import datetime, timezone
 
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
 CONV_DIR = VAULT / "conversations"
-DB_PATH = VAULT / ".chromadb"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import kb_paths
+except ImportError:  # pragma: no cover - only if bin/ is incomplete
+    kb_paths = None
+# Same index as kb-index and search (before 0.6.0 this ignored KB_CHROMADB).
+DB_PATH = (kb_paths.chromadb_path(VAULT) if kb_paths
+           else Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb"))))
 
 
 def slugify(text: str, max_len: int = 50) -> str:

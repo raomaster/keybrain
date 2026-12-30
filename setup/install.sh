@@ -641,6 +641,12 @@ if [ ! -f "$KB_CONFIG_DIR/vault" ]; then
   printf '%s\n' "$VAULT_DIR" > "$KB_CONFIG_DIR/vault"
   log "Vault path saved to $KB_CONFIG_DIR/vault"
 fi
+# The venv and index folders, for cron and agents that don't read the shell profile.
+if [ -f "$VAULT_DIR/bin/kb-lib.sh" ]; then
+  added=$(KB_VENV="$VENV_DIR" KB_CHROMADB="$CHROMADB_DIR" \
+    bash -c '. "$1" && kb_config_save_missing' _ "$VAULT_DIR/bin/kb-lib.sh" 2>/dev/null || true)
+  [ -n "$added" ] && log "Saved $added in $KB_CONFIG_DIR/config"
+fi
 
 if ! grep -q 'PATH="\$KB_VAULT/bin:\$PATH"' "$SHELL_RC" 2>/dev/null; then
   echo 'export PATH="$KB_VAULT/bin:$PATH"' >> "$SHELL_RC"

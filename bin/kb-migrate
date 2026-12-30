@@ -1,0 +1,332 @@
+#!/usr/bin/env bash
+# kb-migrate — move what earlier KeyBrain versions kept inside the vault to
+# this computer's state folder (see bin/kb-lib.sh), so one computer's backups,
+# logs and copies of inbox files are not synced to the others and don't show
+# up in Obsidian.
+#
+#   logs/update-backup/    → <state>/update-backup/
+#   logs/skills-backup/    → <state>/skills-backup/
+#   logs/init-backup/      → <state>/init-backup/
+#   logs/inbox-processed/  → <state>/inbox-processed/
+#   inbox/.archive/        → <state>/inbox-archive/
+#   logs/skills-version, logs/process.log, logs/cron*.log → <state>/
+#
+# Runs on its own: `kb`, the inbox job and kb-update-skills call it, so it also
+# runs after an update made by an older `kb update`. Each entry is copied,
+# compared with the original, and only then removed from the vault; if
+# anything fails, the original stays where it was and the next run tries
+# again. Notes are never touched. While an inbox run or another migration is
+# working, it waits for the next call. Safe to run again: with nothing left to move it does nothing.
+#
+#   kb-migrate                 move files (any caller, also cron)
+#   kb-migrate --interactive   also, from your terminal only: save KB_VENV and
+#                              KB_CHROMADB in ~/.config/keybrain/config and
+#                              point KeyBrain's crontab lines at the new log
+#                              folder (a copy of the crontab is kept first)
+#
+# KB_MIGRATE=false skips all of it; KB_MIGRATE_CRONTAB=false skips the crontab.
+
+set -uo pipefail
+
+VAULT="${KB_VAULT:-$HOME/Knowledge}"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+INTERACTIVE=false
+[ "${1:-}" = "--interactive" ] && INTERACTIVE=true
+
+[ "${KB_MIGRATE:-true}" = "false" ] && exit 0
+[ -f "$LIB" ] || exit 0
+# shellcheck source=kb-lib.sh
+. "$LIB"
+[ -d "$VAULT" ] || exit 0
+
+LEGACY_LOGS="$VAULT/logs"
+SUMMARY=()
+
+say() {
+  SUMMARY+=("$*")
+}
+
+has_entries() {
+  [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]
+}
+
+# load_crontab → the current crontab (KB_CRONTAB_FILE in tests), empty if none.
+load_crontab() {
+  if [ -n "${KB_CRONTAB_FILE:-}" ]; then
+    [ -f "$KB_CRONTAB_FILE" ] && cat "$KB_CRONTAB_FILE"
+    return 0
+  fi
+  command -v crontab >/dev/null 2>&1 || return 0
+  crontab -l 2>/dev/null || true
+}
+
+write_crontab() {
+  if [ -n "${KB_CRONTAB_FILE:-}" ]; then
+    printf '%s\n' "$1" > "$KB_CRONTAB_FILE"
+  else
+    printf '%s\n' "$1" | crontab -
+  fi
+}
+
+# vault_prefixes → the ways a crontab line may spell the vault path.
+vault_prefixes() {
+  local real p
+  real=$(cd -P "$VAULT" 2>/dev/null && pwd || printf '%s' "$VAULT")
+  for p in "$VAULT" "$real"; do
+    printf '%s\n' "$p"
+    case "$p" in
+      "$HOME"/*)
+        printf '%s\n' "~${p#"$HOME"}" "\$HOME${p#"$HOME"}" "\${HOME}${p#"$HOME"}"
+        ;;
+    esac
+  done | awk '!seen[$0]++'
+}
+
+# legacy_things_left → true when the vault still holds something to move.
+legacy_things_left() {
+  local f
+  for f in update-backup skills-backup init-backup inbox-processed; do
+    has_entries "$LEGACY_LOGS/$f" && return 0
+  done
+  has_entries "$VAULT/inbox/.archive" && return 0
+  for f in skills-version process.log cron.log cron-process.log cron-dream.log; do
+    [ -f "$LEGACY_LOGS/$f" ] && return 0
+  done
+  [ -d "$LEGACY_LOGS/.process-inbox.lock" ] && return 0
+  return 1
+}
+
+# move_entries <from> <to> <label>: copy each entry, compare, then remove it.
+move_entries() {
+  local from="$1" to="$2" label="$3" entry name dest moved=0
+  has_entries "$from" || return 0
+  mkdir -p "$to" || return 0
+  for entry in "$from"/* "$from"/.[!.]* "$from"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    name=$(basename "$entry")
+    [ "$name" = ".gitkeep" ] && continue
+    dest=$(kb_unique_path "$to/$name")
+    if cp -Rp "$entry" "$dest" 2>/dev/null && diff -rq "$entry" "$dest" >/dev/null 2>&1; then
+      rm -rf "$entry"
+      moved=$((moved + 1))
+    else
+      rm -rf "$dest"
+      echo "KeyBrain: could not move ${entry#"$VAULT"/}; it stays in the vault." >&2
+    fi
+  done
+  # Only an empty folder goes; a .gitkeep keeps it.
+  rmdir "$from" 2>/dev/null || true
+  if [ "$moved" -gt 0 ]; then
+    say "moved $moved $label from ${from#"$VAULT"/}/ to $to/"
+  fi
+}
+
+# move_log <name>: a log file joins the one in the state folder (older lines first).
+move_log() {
+  local name="$1" from="$LEGACY_LOGS/$1" to tmp
+  [ -f "$from" ] || return 0
+  to="$STATE/$name"
+  tmp="$to.migrate.$$"
+  # Both reads must succeed, or the original stays where it was.
+  if { cat "$from" && { [ ! -f "$to" ] || cat "$to"; }; } > "$tmp" 2>/dev/null \
+     && mv -f "$tmp" "$to" 2>/dev/null; then
+    rm -f "$from"
+    say "moved logs/$name to $to"
+  else
+    rm -f "$tmp"
+    echo "KeyBrain: could not move logs/$name; it stays in the vault." >&2
+  fi
+}
+
+# cron_writes_to <name> → true when a crontab line still writes logs/<name> in the vault.
+cron_writes_to() {
+  local name="$1" text p
+  text=$(load_crontab)
+  [ -n "$text" ] || return 1
+  while IFS= read -r p; do
+    case "$text" in *"$p/logs/$name"*) return 0 ;; esac
+  done < <(vault_prefixes)
+  return 1
+}
+
+move_files() {
+  local f
+  # Wait while an inbox run works with these folders (its lock is in either place).
+  if kb_lock_busy "$LEGACY_LOGS/.process-inbox.lock" || kb_lock_busy "$STATE/.process-inbox.lock"; then
+    return 0
+  fi
+  [ -d "$LEGACY_LOGS/.process-inbox.lock" ] && rm -rf "$LEGACY_LOGS/.process-inbox.lock"
+
+  move_entries "$LEGACY_LOGS/update-backup" "$STATE/update-backup" "update backup(s)"
+  move_entries "$LEGACY_LOGS/skills-backup" "$STATE/skills-backup" "skills backup(s)"
+  move_entries "$LEGACY_LOGS/init-backup" "$STATE/init-backup" "shell profile backup(s)"
+  move_entries "$LEGACY_LOGS/inbox-processed" "$STATE/inbox-processed" "processed inbox folder(s)"
+  move_entries "$VAULT/inbox/.archive" "$STATE/inbox-archive" "inbox copy folder(s)"
+
+  if [ -f "$LEGACY_LOGS/skills-version" ]; then
+    if [ -f "$STATE/skills-version" ] || cp -p "$LEGACY_LOGS/skills-version" "$STATE/skills-version" 2>/dev/null; then
+      rm -f "$LEGACY_LOGS/skills-version"
+    fi
+  fi
+  move_log process.log
+  for f in cron.log cron-process.log cron-dream.log; do
+    # A crontab line still writing there would only create it again.
+    cron_writes_to "$f" || move_log "$f"
+  done
+  rmdir "$LEGACY_LOGS" 2>/dev/null || true
+}
+
+# quote <value> → value in single quotes for a crontab line.
+quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# replace_all <text> <old> <new> → text with every literal <old> replaced.
+# Plain string search: ${var//pat/rep} parses quotes and & differently in
+# bash 3.2 (macOS) and 5.2, and paths may hold * ? [ or &.
+replace_all() {
+  local text="$1" old="$2" new="$3" out=""
+  [ -n "$old" ] || { printf '%s' "$text"; return; }
+  while [[ "$text" == *"$old"* ]]; do
+    out="$out${text%%"$old"*}$new"
+    text="${text#*"$old"}"
+  done
+  printf '%s' "$out$text"
+}
+
+# rewrite_cron_line <line> → the line with logs pointed at the state folder
+# and KB_VENV/KB_CHROMADB added to the inbox job when the terminal sets them.
+rewrite_cron_line() {
+  local line="$1" p head rest assign="" key
+  while IFS= read -r p; do
+    line=$(replace_all "$line" "$p/logs/cron" "$STATE/cron")
+  done < <(vault_prefixes)
+  case "$line" in *process-inbox.sh*) ;; *) printf '%s' "$line"; return ;; esac
+  for key in KB_VENV KB_CHROMADB; do
+    [ -n "${!key:-}" ] || continue
+    case "$line" in *"$key="*) continue ;; esac
+    assign="$assign$key=$(quote "${!key}") "
+  done
+  if [ -n "$assign" ]; then
+    if [[ "$line" =~ ^([[:space:]]*@[^[:space:]]+[[:space:]]+) ]] \
+       || [[ "$line" =~ ^([[:space:]]*([^[:space:]]+[[:space:]]+){5}) ]]; then
+      head="${BASH_REMATCH[1]}"
+      rest="${line#"$head"}"
+      # Only before an assignment or the script itself, where it reaches the job.
+      if [[ "$rest" =~ ^(KB_[A-Z_]+=|[\'\"]?[^[:space:]]*process-inbox\.sh) ]]; then
+        line="$head$assign$rest"
+      fi
+    fi
+  fi
+  printf '%s' "$line"
+}
+
+migrate_crontab() {
+  local text next="" line new changed=0 backup i
+  local -a before=() after=()
+  [ "${KB_MIGRATE_CRONTAB:-true}" = "false" ] && return 0
+  if [ -z "${KB_CRONTAB_FILE:-}" ] && ! command -v crontab >/dev/null 2>&1; then
+    return 0
+  fi
+  text=$(load_crontab)
+  [ -n "$text" ] || return 0
+  case "$STATE" in
+    *[[:space:]\'\"\\]*)
+      echo "KeyBrain: the state folder path has spaces or quotes; crontab left as it is." >&2
+      return 0
+      ;;
+  esac
+  while IFS= read -r line || [ -n "$line" ]; do
+    new="$line"
+    if [[ ! "$line" =~ ^[[:space:]]*# ]] && [[ "$line" == *process-inbox.sh* || "$line" == *kb-dream* ]]; then
+      new=$(rewrite_cron_line "$line")
+      if [ "$new" != "$line" ]; then
+        changed=$((changed + 1))
+        before+=("$line")
+        after+=("$new")
+      fi
+    fi
+    next+="$new"$'\n'
+  done <<< "$text"
+  [ "$changed" -gt 0 ] || return 0
+  next="${next%$'\n'}"
+  backup="$STATE/crontab-backup/$(date '+%Y%m%d-%H%M%S').txt"
+  if ! { mkdir -p "$(dirname "$backup")" && printf '%s\n' "$text" > "$backup"; }; then
+    echo "KeyBrain: could not save a copy of the crontab; left as it is." >&2
+    return 0
+  fi
+  if ! write_crontab "$next"; then
+    echo "KeyBrain: could not update the crontab; left as it is." >&2
+    return 0
+  fi
+  echo "KeyBrain updated $changed line(s) of its own in your crontab (copy of the old one: $backup):" >&2
+  for i in "${!before[@]}"; do
+    echo "  before: ${before[$i]}" >&2
+    echo "  after:  ${after[$i]}" >&2
+  done
+  # The cron logs can follow now that nothing writes them in the vault.
+  for i in cron.log cron-process.log cron-dream.log; do
+    cron_writes_to "$i" || move_log "$i"
+  done
+  rmdir "$LEGACY_LOGS" 2>/dev/null || true
+}
+
+# Nothing to do: don't create the state folder or the vault id just for this.
+if [ "$INTERACTIVE" = false ] && ! legacy_things_left; then
+  exit 0
+fi
+
+if ! STATE=$(kb_state_dir "$VAULT") || [ -z "$STATE" ]; then
+  if legacy_things_left; then
+    echo "KeyBrain: could not create the state folder $(kb_state_root); backups and logs stay in $LEGACY_LOGS/." >&2
+  fi
+  exit 0
+fi
+
+# One migration at a time for this vault on this computer (cron and a terminal
+# may start one together): another run that is working means this one skips.
+MIGRATE_LOCK="$STATE/.migrate.lock"
+take_migrate_lock() {
+  if ! mkdir "$MIGRATE_LOCK" 2>/dev/null; then
+    kb_lock_busy "$MIGRATE_LOCK" && return 1
+    rm -rf "$MIGRATE_LOCK"
+    mkdir "$MIGRATE_LOCK" 2>/dev/null || return 1
+  fi
+  echo "$$" > "$MIGRATE_LOCK/pid"
+  trap 'rm -rf "$MIGRATE_LOCK"' EXIT
+}
+take_migrate_lock || exit 0
+
+if legacy_things_left; then
+  move_files
+fi
+
+if [ "$INTERACTIVE" = true ]; then
+  if added=$(kb_config_save_missing) && [ -n "$added" ]; then
+    say "saved ${added// / and } in $(kb_config_file), so cron and agents use the same as this terminal"
+  fi
+  migrate_crontab
+  # What an earlier run without a terminal (cron, an agent) moved.
+  if [ -f "$STATE/migration-notice" ]; then
+    while IFS= read -r line; do
+      echo "KeyBrain: $line" >&2
+    done < "$STATE/migration-notice"
+    rm -f "$STATE/migration-notice"
+  fi
+fi
+
+if [ "${#SUMMARY[@]}" -gt 0 ]; then
+  for line in "${SUMMARY[@]}"; do
+    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line" >> "$STATE/migration.log" 2>/dev/null || true
+    if [ "$INTERACTIVE" = true ]; then
+      echo "KeyBrain: $line" >&2
+    else
+      printf '%s\n' "$line" >> "$STATE/migration-notice" 2>/dev/null || true
+    fi
+  done
+  if [ "$INTERACTIVE" = true ]; then
+    echo "KeyBrain: your notes were not touched. Details: $STATE/migration.log" >&2
+  fi
+fi
+
+exit 0

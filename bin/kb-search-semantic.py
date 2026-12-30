@@ -26,7 +26,12 @@ except ImportError:  # optional multilingual model
     kb_embed = None
 
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
-DB_PATH = Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb")))
+try:
+    import kb_paths
+except ImportError:  # pragma: no cover - only if bin/ is incomplete
+    kb_paths = None
+DB_PATH = (kb_paths.chromadb_path(VAULT) if kb_paths
+           else Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb"))))
 
 
 def open_collection(client, model: str = None, quiet: bool = False) -> tuple:

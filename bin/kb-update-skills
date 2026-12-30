@@ -6,7 +6,8 @@
 # agent you don't use. Where the Hermes skill is installed, it also keeps
 # KeyBrain's Hermes memory provider files current; that provider stays off
 # until you run `kb hermes-memory on`. The previous files are backed up first in
-#   $KB_VAULT/logs/skills-backup/<timestamp>/
+#   skills-backup/<timestamp>/ of this computer's KeyBrain state folder
+#   (~/.local/share/keybrain/vaults/<id>/, see bin/kb-lib.sh)
 #
 # Usage:
 #   kb update-skills              refresh installed skills
@@ -25,11 +26,24 @@ VAULT="${KB_VAULT:-$HOME/Knowledge}"
 HOME_DIR="${KB_SKILLS_HOME:-$HOME}"
 SKILLS_SRC="$VAULT/setup/skills"
 HERMES_SRC="$VAULT/setup/integrations/hermes/hermes-keybrain"
-BACKUP_ROOT="$VAULT/logs/skills-backup/$(date '+%Y%m%d-%H%M%S')"
 DRY_RUN=false
 IF_NEEDED=false
 UPDATED=0
-MARKER="$VAULT/logs/skills-version"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+STATE="$VAULT/logs"
+LEGACY_MARKER="$VAULT/logs/skills-version"
+if [ -f "$LIB" ] && [ -d "$VAULT" ]; then
+  # An older `kb update` calls this script right after copying the new files,
+  # so this is where those updates move the old backups and logs out of the vault.
+  if [ "${1:-}" != "--dry-run" ] && [ -f "$(dirname "$LIB")/kb-migrate" ]; then
+    bash "$(dirname "$LIB")/kb-migrate" || true
+  fi
+  # shellcheck source=kb-lib.sh
+  . "$LIB"
+  STATE=$(kb_state_or_legacy "$VAULT")
+fi
+BACKUP_ROOT="$STATE/skills-backup/$(date '+%Y%m%d-%H%M%S')"
+MARKER="$STATE/skills-version"
 CURRENT_VERSION=""
 [ -f "$VAULT/VERSION" ] && CURRENT_VERSION=$(tr -d '[:space:]' < "$VAULT/VERSION")
 
@@ -38,7 +52,7 @@ case "${1:-}" in
   --if-needed) IF_NEEDED=true ;;
   "") ;;
   -h|--help)
-    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   *)
@@ -50,9 +64,11 @@ esac
 if [ "$IF_NEEDED" = true ]; then
   [ "${KB_UPDATE_SKILLS:-true}" = "false" ] && exit 0
   [ -n "$CURRENT_VERSION" ] || exit 0
-  if [ -f "$MARKER" ] && [ "$(tr -d '[:space:]' < "$MARKER")" = "$CURRENT_VERSION" ]; then
-    exit 0
-  fi
+  for m in "$MARKER" "$LEGACY_MARKER"; do
+    if [ -f "$m" ] && [ "$(tr -d '[:space:]' < "$m")" = "$CURRENT_VERSION" ]; then
+      exit 0
+    fi
+  done
   echo "KeyBrain is now $CURRENT_VERSION; updating the skills in your agents once."
 fi
 
@@ -174,7 +190,7 @@ fi
 if [ "$UPDATED" -eq 0 ]; then
   echo "  No installed KeyBrain skills found. Nothing to update."
 else
-  echo "Updated $UPDATED skill(s). Backup of the previous versions: ${BACKUP_ROOT#"$VAULT"/}"
+  echo "Updated $UPDATED skill(s). Backup of the previous versions: $BACKUP_ROOT"
 fi
 
 # Remember the version, so --if-needed doesn't repeat this.

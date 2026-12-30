@@ -44,7 +44,7 @@ def test_process_inbox_skips_gitkeep(tmp_path):
     assert result.returncode == 0
 
 
-def test_process_inbox_uses_opencode_by_default(tmp_path):
+def test_process_inbox_uses_opencode_by_default(tmp_path, kb_state):
     vault = tmp_path / "Knowledge"
     vault.mkdir()
     (vault / "inbox").mkdir()
@@ -84,7 +84,9 @@ def test_process_inbox_uses_opencode_by_default(tmp_path):
     assert opencode_log.exists()
     assert "run" in opencode_log.read_text()
     assert not (vault / "inbox" / "note.md").exists()
-    archived = list((vault / "inbox" / ".archive").glob("*/note.md"))
+    # The copy goes to this computer's state folder, not into the vault.
+    assert not (vault / "inbox" / ".archive").exists()
+    archived = list((kb_state(vault) / "inbox-archive").glob("*/note.md"))
     assert len(archived) == 1
     assert archived[0].read_text() == "test"
 
@@ -328,17 +330,36 @@ def test_opencode_permission_flag_override(tmp_path):
     assert "--auto" not in args and "--dangerously-skip-permissions" not in args
 
 
-def test_second_run_skips_while_lock_is_held(tmp_path):
+def test_second_run_skips_while_lock_is_held(tmp_path, kb_state):
     vault = _vault_with_note(tmp_path)
     fake_bin, log = _fake_agent(tmp_path, "opencode")
-    lock = vault / "logs" / ".process-inbox.lock"
+    assert _run_process(vault, fake_bin, tmp_path).returncode == 0  # creates the state folder
+    log.unlink()
+    (vault / "inbox" / "note.md").write_text("test")
+    lock = kb_state(vault) / ".process-inbox.lock"
     lock.mkdir()
     (lock / "pid").write_text(str(os.getpid()))  # a live process holds it
     result = _run_process(vault, fake_bin, tmp_path)
     assert result.returncode == 0
     assert not log.exists()
     assert (vault / "inbox" / "note.md").exists()
-    assert "still active" in (vault / "logs" / "process.log").read_text()
+    assert "still active" in (kb_state(vault) / "process.log").read_text()
+
+
+def test_run_of_an_older_version_still_holds_the_lock(tmp_path, kb_state):
+    """A 0.5.x run keeps its lock in the vault: wait for it, and move nothing."""
+    vault = _vault_with_note(tmp_path)
+    fake_bin, log = _fake_agent(tmp_path, "opencode")
+    lock = vault / "logs" / ".process-inbox.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(str(os.getpid()))
+    (vault / "logs" / "process.log").write_text("old log\n")
+    result = _run_process(vault, fake_bin, tmp_path)
+    assert result.returncode == 0
+    assert not log.exists()
+    assert (vault / "inbox" / "note.md").exists()
+    assert (vault / "logs" / "process.log").read_text() == "old log\n"
+    assert "still active" in (kb_state(vault) / "process.log").read_text()
 
 
 def test_stale_lock_is_replaced_and_released(tmp_path):
@@ -353,7 +374,7 @@ def test_stale_lock_is_replaced_and_released(tmp_path):
     assert not lock.exists()
 
 
-def test_lock_released_when_agent_fails(tmp_path):
+def test_lock_released_when_agent_fails(tmp_path, kb_state):
     vault = _vault_with_note(tmp_path)
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -362,6 +383,7 @@ def test_lock_released_when_agent_fails(tmp_path):
     result = _run_process(vault, fake_bin, tmp_path)
     assert result.returncode == 3
     assert not (vault / "logs" / ".process-inbox.lock").exists()
+    assert not (kb_state(vault) / ".process-inbox.lock").exists()
 
 
 def test_unknown_profile_is_rejected(tmp_path):
@@ -398,7 +420,7 @@ def test_safe_profile_opencode_denies_shell_and_web(tmp_path):
     assert perm["external_directory"] == "deny"
 
 
-def test_safe_profile_archives_processed_inbox_files(tmp_path):
+def test_safe_profile_archives_processed_inbox_files(tmp_path, kb_state):
     vault = _vault_with_note(tmp_path)
     (vault / "inbox" / ".gitkeep").write_text("")
     (vault / "inbox" / "sub").mkdir()
@@ -410,8 +432,8 @@ def test_safe_profile_archives_processed_inbox_files(tmp_path):
     active = [p for p in (vault / "inbox").rglob("*")
               if p.is_file() and ".archive" not in p.relative_to(vault / "inbox").parts]
     assert sorted(p.name for p in active) == [".gitkeep"]
-    archived = sorted(str(p.relative_to(vault / "logs" / "inbox-processed"))
-                      for p in (vault / "logs" / "inbox-processed").rglob("*") if p.is_file())
+    processed = kb_state(vault) / "inbox-processed"
+    archived = sorted(str(p.relative_to(processed)) for p in processed.rglob("*") if p.is_file())
     assert len(archived) == 2
     assert archived[0].endswith("/note.md") and archived[1].endswith("/sub/clip.md")
 
@@ -428,9 +450,9 @@ def test_safe_profile_keeps_inbox_when_agent_fails(tmp_path):
     assert (vault / "inbox" / "note.md").exists()
 
 
-# ── Inbox copy before processing (inbox/.archive/) ──────────────────────────
+# ── Inbox copy before processing (inbox-archive/ in the state folder) ───────
 
-def test_inbox_copy_keeps_original_even_if_agent_rewrites_it(tmp_path):
+def test_inbox_copy_keeps_original_even_if_agent_rewrites_it(tmp_path, kb_state):
     vault = _vault_with_note(tmp_path)
     (vault / "inbox" / "sub").mkdir()
     (vault / "inbox" / "sub" / "clip.md").write_text("clip")
@@ -442,14 +464,14 @@ def test_inbox_copy_keeps_original_even_if_agent_rewrites_it(tmp_path):
     (fake_bin / "claude").chmod(0o755)
     result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_AGENT="claude")
     assert result.returncode == 0, result.stderr
-    runs = list((vault / "inbox" / ".archive").iterdir())
+    runs = list((kb_state(vault) / "inbox-archive").iterdir())
     assert len(runs) == 1
     assert (runs[0] / "note.md").read_text() == "test"
     assert (runs[0] / "sub" / "clip.md").read_text() == "clip"
 
 
 @pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
-def test_archive_is_not_pending_work_and_is_not_copied_again(tmp_path, vault_name):
+def test_old_archive_moves_out_and_is_not_copied_again(tmp_path, vault_name, kb_state):
     vault = _vault_with_note(tmp_path, vault_name)
     old = vault / "inbox" / ".archive" / "20260101-000000"
     old.mkdir(parents=True)
@@ -457,14 +479,17 @@ def test_archive_is_not_pending_work_and_is_not_copied_again(tmp_path, vault_nam
     fake_bin, log = _fake_agent(tmp_path, "claude")
     result = _run_process(vault, fake_bin, tmp_path, KB_PROCESS_AGENT="claude")
     assert result.returncode == 0, result.stderr
-    assert "Processing 1 file(s)" in (vault / "logs" / "process.log").read_text()
+    state = kb_state(vault)
+    assert "Processing 1 file(s)" in (state / "process.log").read_text()
     assert "inbox/.archive/" in log.read_text()  # the prompt tells the agent to ignore it
-    runs = sorted(p.name for p in (vault / "inbox" / ".archive").iterdir())
+    # The copies that 0.5.x kept in the vault moved to the state folder first.
+    assert not (vault / "inbox" / ".archive").exists()
+    runs = sorted(p.name for p in (state / "inbox-archive").iterdir())
     assert len(runs) == 2
+    assert (state / "inbox-archive" / "20260101-000000" / "old.md").read_text() == "old"
     new = [r for r in runs if r != "20260101-000000"][0]
-    copied = sorted(p.name for p in (vault / "inbox" / ".archive" / new).rglob("*") if p.is_file())
+    copied = sorted(p.name for p in (state / "inbox-archive" / new).rglob("*") if p.is_file())
     assert copied == ["note.md"]
-    assert (old / "old.md").read_text() == "old"
 
 
 @pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
@@ -480,22 +505,24 @@ def test_only_archive_left_means_nothing_to_process(tmp_path, vault_name):
     assert not log.exists()
 
 
-def test_inbox_copy_can_be_turned_off(tmp_path):
+def test_inbox_copy_can_be_turned_off(tmp_path, kb_state):
     vault = _vault_with_note(tmp_path)
     fake_bin, _ = _fake_agent(tmp_path, "claude")
     result = _run_process(vault, fake_bin, tmp_path,
                           KB_PROCESS_AGENT="claude", KB_PROCESS_ARCHIVE="false")
     assert result.returncode == 0, result.stderr
     assert not (vault / "inbox" / ".archive").exists()
+    assert not (kb_state(vault) / "inbox-archive").exists()
 
 
 @pytest.mark.parametrize("vault_name", ["Knowledge", "Knowledge [personal]"])
-def test_safe_profile_leaves_archive_in_place(tmp_path, vault_name):
+def test_safe_profile_leaves_archive_in_place(tmp_path, vault_name, kb_state):
     vault = _vault_with_note(tmp_path, vault_name)
     fake_bin, _ = _fake_agent(tmp_path, "claude", deletes=False)
     result = _run_process(vault, fake_bin, tmp_path,
                           KB_PROCESS_AGENT="claude", KB_PROCESS_PROFILE="safe")
     assert result.returncode == 0, result.stderr
-    assert list((vault / "inbox" / ".archive").glob("*/note.md"))
-    moved = [p for p in (vault / "logs" / "inbox-processed").rglob("*") if p.is_file()]
+    state = kb_state(vault)
+    assert list((state / "inbox-archive").glob("*/note.md"))
+    moved = [p for p in (state / "inbox-processed").rglob("*") if p.is_file()]
     assert [p.name for p in moved] == ["note.md"]

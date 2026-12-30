@@ -8,7 +8,7 @@
 
 What still needs care:
 
-- Edits you made to framework files, such as your own `CLAUDE.md`, are replaced. `kb update` warns about uncommitted ones and keeps a copy in `logs/update-backup/`.
+- Edits you made to framework files, such as your own `CLAUDE.md`, are replaced. `kb update` warns about uncommitted ones and keeps a copy in `update-backup/` of this computer's KeyBrain state folder (`kb doctor` shows where it is).
 - Agent-run `git checkout`, `git checkout -- .`, or `git reset --hard` can erase durable `.md` files if the vault or remote is misconfigured. Never update that way.
 
 Keep an external backup of the vault with OneDrive, Google Drive, iCloud, Time Machine, git, or another backup system you trust.
@@ -52,10 +52,12 @@ cp -R "${KB_VAULT:-$HOME/Knowledge}" "$HOME/Knowledge.backup.$(date +%Y%m%d-%H%M
 Before `kb process` hands the inbox to an agent, it copies the active inbox files to:
 
 ```bash
-inbox/.archive/YYYYMMDD-HHMMSS/
+~/.local/share/keybrain/vaults/<id>/inbox-archive/YYYYMMDD-HHMMSS/
 ```
 
-If the agent deletes or rewrites a file by mistake, the original is there. `kb status`, `kb update`, the agent and the search index ignore `inbox/.archive/`, so the copies are not processed or searched again. They are not deleted automatically: remove old folders when you no longer need them. `KB_PROCESS_ARCHIVE=false` turns the copy off.
+(`%LOCALAPPDATA%\KeyBrain\vaults\<id>\inbox-archive\` on Windows.) The copies stay on the computer that made them, outside the vault, so they are not synced or shown in Obsidian. KeyBrain 0.5.x kept them in `inbox/.archive/`; from 0.6.0 on, KeyBrain moves them there by itself.
+
+If the agent deletes or rewrites a file by mistake, the original is there. `kb status`, `kb update`, the agent and the search index ignore `inbox/.archive/` too, so the copies are not processed or searched again. They are not deleted automatically: remove old folders when you no longer need them. `KB_PROCESS_ARCHIVE=false` turns the copy off.
 
 ## Agent rule
 

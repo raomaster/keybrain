@@ -4,6 +4,12 @@
 set -u
 
 VAULT="${KB_VAULT:-$HOME/Knowledge}"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+if [ -f "$LIB" ]; then
+  # shellcheck source=kb-lib.sh
+  . "$LIB"
+  kb_load_config
+fi
 VENV="${KB_VENV:-$VAULT/.venv}"
 CHROMADB="${KB_CHROMADB:-$VAULT/.chromadb}"
 KB_PROCESS_AGENT="${KB_PROCESS_AGENT:-opencode}"
@@ -213,6 +219,40 @@ check_cron() {
   fi
 }
 
+check_state() {
+  local state id recorded real item left=()
+  echo ""
+  echo "State (this computer)"
+  if ! declare -F kb_state_dir_peek >/dev/null; then
+    warn "bin/kb-lib.sh is missing; run 'kb update' to restore KeyBrain's files"
+    return
+  fi
+  if id=$(kb_vault_id_peek "$VAULT"); then
+    if state=$(kb_state_dir_peek "$VAULT"); then
+      ok "backups and logs folder: $state"
+      recorded=$(head -n 1 "$state/vault-path" 2>/dev/null || true)
+      real=$(cd -P "$VAULT" 2>/dev/null && pwd || printf '%s' "$VAULT")
+      if [ -n "$recorded" ] && [ "$recorded" != "$real" ] && [ -d "$recorded" ] \
+         && [ "$(kb_vault_id_peek "$recorded" 2>/dev/null || true)" = "$id" ]; then
+        warn "$recorded has the same vault id, so it looks like a copy of this vault; both share $state. To keep them apart, delete .keybrain/id in the copy (KeyBrain gives it a new one)"
+      fi
+    else
+      ok "vault id $id (its backups and logs folder is created on first use)"
+    fi
+  else
+    ok "no vault id yet (created the first time KeyBrain keeps a backup or log)"
+  fi
+  for item in logs/update-backup logs/skills-backup logs/init-backup logs/inbox-processed inbox/.archive logs/process.log logs/skills-version; do
+    [ -e "$VAULT/$item" ] && left+=("$item")
+  done
+  if [ "${#left[@]}" -gt 0 ]; then
+    warn "still in the vault from an older version: ${left[*]}; any kb command moves them to this computer's state folder"
+  fi
+  if [ -f "$(kb_config_file)" ]; then
+    ok "settings file: $(kb_config_file)"
+  fi
+}
+
 check_git() {
   local remotes
   echo ""
@@ -318,6 +358,7 @@ check_scripts
 check_runtime
 check_agent
 check_cron
+check_state
 check_git
 check_obsidian
 

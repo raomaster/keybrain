@@ -188,6 +188,9 @@ if (-not `$CHROMADB) { `$CHROMADB = "$chromadbDir" }
 `$env:KB_VENV = `$VENV
 `$env:KB_CHROMADB = `$CHROMADB
 if (-not `$env:KB_PROCESS_AGENT) { `$env:KB_PROCESS_AGENT = "$ProcessAgent" }
+if (((Test-Path "`$VAULT\logs") -or (Test-Path "`$VAULT\inbox\.archive")) -and (Get-Command bash -ErrorAction SilentlyContinue)) {
+    bash "`$VAULT\bin\kb-migrate"
+}
 `$INBOX = "`$VAULT\inbox"
 `$TIMESTAMP = Get-Date -Format "yyyyMMdd-HHmmss"
 `$ArgText = (`$KbArgs -join " ").Trim()

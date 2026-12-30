@@ -10,8 +10,11 @@
 #                          example to go back when no backup exists
 #
 # Before replacing anything, the current framework files and VERSION are
-# copied to logs/update-backup/<timestamp>/. Nothing is replaced, and VERSION
-# is not changed, unless the new release downloaded and unpacked correctly.
+# copied to update-backup/<timestamp>/ in this computer's KeyBrain state folder
+# (~/.local/share/keybrain/vaults/<id>/, see bin/kb-lib.sh). Nothing is
+# replaced, and VERSION is not changed, unless the new release downloaded and
+# unpacked correctly. --rollback also finds the backups that KeyBrain 0.5.x
+# kept in the vault's logs/update-backup/.
 #
 # Releases from 0.6.0 on ship keybrain-<version>.tar.gz and SHA256SUMS. When
 # they are there, the package is checked against SHA256SUMS and a mismatch
@@ -27,7 +30,15 @@ REPO="raomaster/keybrain"
 # Overridable for tests and mirrors (curl also accepts file:// URLs).
 API_BASE="${KB_UPDATE_API_BASE:-https://api.github.com/repos/$REPO}"
 ARCHIVE_BASE="${KB_UPDATE_ARCHIVE_BASE:-https://github.com/$REPO/archive/refs/tags}"
-BACKUP_ROOT="$VAULT/logs/update-backup"
+LEGACY_BACKUP_ROOT="$VAULT/logs/update-backup"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+BACKUP_ROOT="$LEGACY_BACKUP_ROOT"
+if [ -f "$LIB" ]; then
+  # shellcheck source=kb-lib.sh
+  . "$LIB"
+  BACKUP_ROOT="$(kb_state_or_legacy "$VAULT")"
+  [ "$BACKUP_ROOT" = "$VAULT/logs" ] && BACKUP_ROOT="$LEGACY_BACKUP_ROOT" || BACKUP_ROOT="$BACKUP_ROOT/update-backup"
+fi
 ITEMS=(bin setup templates CLAUDE.md README.md INSTALL-PROMPT.md CONTRIBUTING.md CHANGELOG.md requirements.txt)
 # Files the installer generates inside bin/ that releases don't ship.
 KEEP_IN_BIN=(kb.ps1)
@@ -54,11 +65,31 @@ is_version() {
   [[ "${1:-}" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]
 }
 
+# latest_backup → the newest backup folder, in the state folder or in the
+# vault's logs/update-backup/ (0.5.x). Folder names are timestamps.
+latest_backup() {
+  local dir root best="" best_name=""
+  for root in "$BACKUP_ROOT" "$LEGACY_BACKUP_ROOT"; do
+    [ -d "$root" ] || continue
+    while IFS= read -r dir; do
+      [ -n "$dir" ] || continue
+      if [ -z "$best_name" ] || [[ "$(basename "$dir")" > "$best_name" ]]; then
+        best="$dir"; best_name=$(basename "$dir")
+      fi
+    done < <(find "$root" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
+  done
+  printf '%s' "$best"
+}
+
 rollback() {
   local last item
-  last=$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1 || true)
+  last=$(latest_backup)
   if [ -z "$last" ] || [ ! -d "$last" ]; then
-    echo "No update backup found in $BACKUP_ROOT."
+    if [ "$BACKUP_ROOT" = "$LEGACY_BACKUP_ROOT" ]; then
+      echo "No update backup found in $BACKUP_ROOT."
+    else
+      echo "No update backup found in $BACKUP_ROOT or $LEGACY_BACKUP_ROOT."
+    fi
     echo "Updates made by KeyBrain older than 0.5.0 don't keep a copy of the old files."
     echo "To go back to a release, install it again (your notes are not touched):"
     local previous=""
@@ -185,9 +216,9 @@ echo "                  and the KeyBrain skills already installed in your agents
 echo "This will NOT touch: raw/, wiki/, decisions/, inbox/, conversations/"
 if [ -n "$TARGET" ] && version_gt 0.5.0 "$LATEST_CLEAN"; then
   # Releases before 0.5.0 can't read that copy back; a plain kb update returns to the latest.
-  echo "A copy of the current framework files is kept in logs/update-backup/ (return with: kb update)"
+  echo "A copy of the current framework files is kept in $BACKUP_ROOT/ (return with: kb update)"
 else
-  echo "A copy of the current framework files is kept in logs/update-backup/ (undo with: kb update --rollback)"
+  echo "A copy of the current framework files is kept in $BACKUP_ROOT/ (undo with: kb update --rollback)"
 fi
 if [ "$PENDING" -gt 0 ]; then
   echo ""

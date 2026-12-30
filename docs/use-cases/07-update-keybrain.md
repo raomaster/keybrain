@@ -14,7 +14,7 @@
    - Uncommitted changes in framework files, which the update replaces
 4. Confirm to update (`kb update --yes` skips the question)
 5. Before replacing anything, it checks that the download is a valid KeyBrain release. If not, nothing changes
-6. It copies the current framework files and `VERSION` to `logs/update-backup/<timestamp>/`
+6. It copies the current framework files and `VERSION` to `update-backup/<timestamp>/` in this computer's KeyBrain state folder (`~/.local/share/keybrain/vaults/<id>/`, or `%LOCALAPPDATA%\KeyBrain\vaults\<id>\` on Windows), outside the vault
 7. The update only touches framework files:
    - `bin/`, `setup/`, `templates/`
    - `CLAUDE.md`, `README.md`, `INSTALL-PROMPT.md`
@@ -44,4 +44,4 @@ Do not let an agent update KeyBrain with `git checkout`, `git checkout -- .`, or
 - The agent notifies you when an update is available
 - You can always check your version: `cat $KB_VAULT/VERSION`
 - If something breaks after updating, check the CHANGELOG or run `kb update --rollback`
-- If you edited `CLAUDE.md` in your vault, the update replaces it; your version stays in `logs/update-backup/`
+- If you edited `CLAUDE.md` in your vault, the update replaces it; your version stays in `update-backup/` of the state folder (`kb doctor` shows where it is)

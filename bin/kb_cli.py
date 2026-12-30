@@ -16,6 +16,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import kb_paths
+except ImportError:  # pragma: no cover - only if bin/ is incomplete
+    kb_paths = None
+
 CHARS_PER_TOKEN = 4  # same estimate as kb-search-semantic --max-tokens
 
 
@@ -39,11 +45,20 @@ def pending_inbox(vault: Path) -> int:
     return count
 
 
+def state_dir(vault: Path):
+    """This computer's state folder for the vault, if it exists (never created here)."""
+    return kb_paths.state_dir(vault, create=False) if kb_paths else None
+
+
 def archived_runs(vault: Path) -> int:
-    archive = vault / "inbox" / ".archive"
-    if not archive.is_dir():
-        return 0
-    return sum(1 for p in archive.iterdir() if p.is_dir())
+    """Copies of the inbox kept before processing: in the state folder since
+    0.6.0, and in inbox/.archive/ for those an earlier version made."""
+    folders = [vault / "inbox" / ".archive"]
+    state = state_dir(vault)
+    if state:
+        folders.append(state / "inbox-archive")
+    return sum(1 for archive in folders if archive.is_dir()
+               for p in archive.iterdir() if p.is_dir())
 
 
 def last_commit(vault: Path):
@@ -64,7 +79,9 @@ def cmd_status(args) -> int:
     vault = vault_path()
     version_file = vault / "VERSION"
     version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else None
-    index_dir = Path(os.environ.get("KB_CHROMADB", str(vault / ".chromadb")))
+    index_dir = (kb_paths.chromadb_path(vault) if kb_paths
+                 else Path(os.environ.get("KB_CHROMADB", str(vault / ".chromadb"))))
+    state = state_dir(vault)
     data = {
         "version": version,
         "vault": str(vault),
@@ -73,6 +90,7 @@ def cmd_status(args) -> int:
         "last_commit": last_commit(vault),
         "search_index": {"path": str(index_dir), "exists": index_dir.is_dir()},
         "process_agent": os.environ.get("KB_PROCESS_AGENT") or "opencode",
+        "state_dir": str(state) if state else None,
     }
     print(json.dumps(data, ensure_ascii=False, indent=2))
     return 0
