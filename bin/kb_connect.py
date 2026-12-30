@@ -45,7 +45,12 @@ def server_command(vault: Path, read_only: bool) -> dict:
     python = os.environ.get("KB_MCP_PYTHON") or os.path.abspath(sys.executable)
     script = str(Path(vault) / "bin" / "kb_mcp.py")
     args = [script] + (["--read-only"] if read_only else [])
-    return {"command": python, "args": args, "env": {"KB_VAULT": str(vault)}}
+    env = {"KB_VAULT": str(vault)}
+    # A vault chosen with kb use keeps its own search index (kb_paths.chromadb_path);
+    # agents start kb_mcp.py without kb, so they need to be told too.
+    if os.environ.get("KB_VAULT_POINTER"):
+        env["KB_VAULT_POINTER"] = "1"
+    return {"command": python, "args": args, "env": env}
 
 
 # --- config files -------------------------------------------------------------
@@ -135,11 +140,35 @@ def codex_entry(text: str, path: Path):
 
 # A TOML table header: [a.b] or [[a.b]], keys bare or quoted, spaces around
 # the dots, and a comment after it.
-_TOML_HEADER = re.compile(r"^\s*\[\[?\s*(?P<keys>[^\]#]*?)\s*\]\]?\s*(#.*)?$")
+_TOML_HEADER = re.compile(
+    r"""^\s*\[\[?\s*(?P<keys>(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])*?)\s*\]\]?\s*(\#.*)?$""")
 
 
 def _toml_keys(spec: str) -> list:
-    return [part.strip().strip('"').strip("'") for part in spec.split(".")]
+    """Split a dotted TOML key, keeping dots inside quoted keys:
+    mcp_servers."keybrain.extra" is two keys, not three."""
+    keys, current, quote, i = [], "", None, 0
+    while i < len(spec):
+        ch = spec[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < len(spec):
+                current += spec[i + 1]
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            else:
+                current += ch
+        elif ch in "\"'":
+            quote = ch
+        elif ch == ".":
+            keys.append(current.strip())
+            current = ""
+        else:
+            current += ch
+        i += 1
+    keys.append(current.strip())
+    return keys
 
 
 def without_codex_block(text: str) -> str:
