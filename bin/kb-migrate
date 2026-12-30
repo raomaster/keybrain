@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# kb-migrate — move what earlier KeyBrain versions kept inside the vault to
+# this computer's state folder (see bin/kb-lib.sh), so backups and copies of
+# one computer are not synced to the others.
+#
+#   logs/update-backup/    → <state>/update-backup/
+#   logs/skills-backup/    → <state>/skills-backup/
+#   logs/inbox-processed/  → <state>/inbox-processed/
+#   inbox/.archive/        → <state>/inbox-archive/
+#
+# Runs on its own after every update (kb-update-skills calls it), with the new
+# code. Each folder is copied, compared with the original, and only then
+# removed from the vault; if anything fails, the original stays where it was.
+# Notes are never touched. Safe to run again: it does nothing when there is
+# nothing left to move. KB_MIGRATE=false skips it.
+
+set -uo pipefail
+
+VAULT="${KB_VAULT:-$HOME/Knowledge}"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+
+[ "${KB_MIGRATE:-true}" = "false" ] && exit 0
+[ -f "$LIB" ] || exit 0
+# shellcheck source=kb-lib.sh
+. "$LIB"
+[ -d "$VAULT" ] || exit 0
+
+has_entries() {
+  [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]
+}
+
+# Nothing to do: don't create the state folder or the vault id just for this.
+if ! has_entries "$VAULT/logs/update-backup" && ! has_entries "$VAULT/logs/skills-backup" \
+  && ! has_entries "$VAULT/logs/inbox-processed" && ! has_entries "$VAULT/inbox/.archive"; then
+  exit 0
+fi
+
+STATE=$(kb_state_dir "$VAULT") || {
+  echo "KeyBrain: could not create the state folder $(kb_state_root); old backups stay in $VAULT/logs/." >&2
+  exit 0
+}
+
+FAILED=0
+
+# move_entries <from> <to> <label>
+move_entries() {
+  local from="$1" to="$2" label="$3" entry name dest moved=0
+  has_entries "$from" || return 0
+  mkdir -p "$to" || { FAILED=1; return 0; }
+  for entry in "$from"/* "$from"/.[!.]*; do
+    [ -e "$entry" ] || continue
+    name=$(basename "$entry")
+    [ "$name" = ".gitkeep" ] && continue
+    dest=$(kb_unique_path "$to/$name")
+    if cp -Rp "$entry" "$dest" 2>/dev/null && diff -rq "$entry" "$dest" >/dev/null 2>&1; then
+      rm -rf "$entry"
+      moved=$((moved + 1))
+    else
+      rm -rf "$dest"
+      FAILED=1
+      echo "KeyBrain: could not move $entry; it stays in the vault." >&2
+    fi
+  done
+  rmdir "$from" 2>/dev/null || true
+  if [ "$moved" -gt 0 ]; then
+    echo "KeyBrain: moved $moved $label from ${from#"$VAULT"/}/ to $to" >&2
+  fi
+}
+
+move_entries "$VAULT/logs/update-backup" "$STATE/update-backup" "update backup(s)"
+move_entries "$VAULT/logs/skills-backup" "$STATE/skills-backup" "skills backup(s)"
+move_entries "$VAULT/logs/inbox-processed" "$STATE/inbox-processed" "processed inbox folder(s)"
+move_entries "$VAULT/inbox/.archive" "$STATE/inbox-archive" "inbox copy folder(s)"
+
+exit 0
