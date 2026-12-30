@@ -40,3 +40,19 @@ def test_memory_derived_doc_type():
     mod = load_kb_index()
     path = Path("/tmp/kb-test-vault/raw/memory-derived/2026-04-18-test.md")
     assert mod.get_doc_type(path) == "memory-derived"
+
+
+def test_keybrain_own_docs_are_not_indexed():
+    mod = load_kb_index()
+    vault = Path("/tmp/kb-test-vault")
+    for rel in ["README.md", "CHANGELOG.md", "CLAUDE.md", "SECURITY.md", "tests/unit/x.md",
+                "docs/guide.md", "docs/use-cases/01-install.md", "docs/superpowers/specs/a.md"]:
+        assert not mod.should_index(vault / rel, vault), rel
+
+
+def test_notes_with_product_names_deeper_are_indexed():
+    mod = load_kb_index()
+    vault = Path("/tmp/kb-test-vault")
+    for rel in ["wiki/README.md", "raw/articles/CHANGELOG.md", "docs/my-own-notes.md",
+                "wiki/docs/guide.md", "output/tests.md"]:
+        assert mod.should_index(vault / rel, vault), rel
