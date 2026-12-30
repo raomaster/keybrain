@@ -186,26 +186,32 @@ def test_finds_this_vaults_cron_line(tmp_path):
 
 
 def kb_in_terminal(vault, fake, *args, **extra):
-    """Run kb with stderr on a terminal, as when typed by hand."""
+    """Run kb with stderr on a terminal, as when typed by hand. The terminal is
+    read while kb runs and kept open until then: macOS drops what is still
+    unread once the last writer closes it."""
     import pty
+    import select
     master, slave = pty.openpty()
     (vault / "bin" / "kb").write_bytes((BIN / "kb").read_bytes())
-    try:
-        r = subprocess.run(["bash", str(vault / "bin" / "kb"), *args], stdin=subprocess.DEVNULL,
-                           stdout=subprocess.PIPE, stderr=slave, text=True, env=env_for(vault, fake, **extra))
-    finally:
-        os.close(slave)
+    proc = subprocess.Popen(["bash", str(vault / "bin" / "kb"), *args], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=slave, env=env_for(vault, fake, **extra))
     err = b""
     try:
         while True:
-            chunk = os.read(master, 4096)
-            if not chunk:
+            ready, _, _ = select.select([master], [], [], 0.1)
+            if ready:
+                try:
+                    err += os.read(master, 4096)
+                except OSError:
+                    break
+            elif proc.poll() is not None:
                 break
-            err += chunk
-    except OSError:
-        pass
-    os.close(master)
-    return r, err.decode()
+        out = proc.stdout.read()
+        proc.wait()
+    finally:
+        os.close(slave)
+        os.close(master)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out.decode(), ""), err.decode()
 
 
 def wait_for(cond, seconds=15):
