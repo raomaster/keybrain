@@ -127,6 +127,13 @@ else
 fi
 # Scripts started from here use the same vault.
 export KB_VAULT="$VAULT"
+# Tells the Python commands that the vault came from kb use, so it never takes
+# the computer's shared search index (see kb_paths.chromadb_path).
+if [ "$VAULT_SOURCE" = "${POINTER:-}" ] && [ -n "${POINTER:-}" ]; then
+  export KB_VAULT_POINTER=1
+else
+  unset KB_VAULT_POINTER
+fi
 # KB_VENV and KB_CHROMADB from ~/.config/keybrain/config when not set here.
 if [ -f "$VAULT/bin/kb-lib.sh" ]; then
   # shellcheck source=kb-lib.sh

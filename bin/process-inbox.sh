@@ -82,6 +82,22 @@ if [ ! -d "$VAULT/inbox" ]; then
   exit 1
 fi
 export KB_VAULT="$VAULT"
+# kb read-only on: this computer only searches and reads the vault, so a run
+# that cron or the background start begins here files nothing.
+kb_read_only_setting() {
+  local value="${KB_READ_ONLY:-}" config
+  if [ -z "$value" ]; then
+    config="${XDG_CONFIG_HOME:-$HOME/.config}/keybrain/config"
+    [ -f "$config" ] && value=$(grep '^KB_READ_ONLY=' "$config" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)
+  fi
+  value=$(printf '%s' "$value" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')
+  case "$value" in true|1|yes|on) return 0 ;; esac
+  return 1
+}
+if kb_read_only_setting; then
+  echo "process-inbox: this computer only reads the vault (kb read-only), so nothing was processed. Fix: kb read-only off" >&2
+  exit 0
+fi
 LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
 STATE="$VAULT/logs"
 if [ -f "$LIB" ]; then

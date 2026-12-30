@@ -14,6 +14,7 @@ The same rules as bin/kb-lib.sh:
 
 Standard library only.
 """
+import hashlib
 import os
 import re
 import sys
@@ -90,8 +91,49 @@ def setting(key: str, default=None):
 
 
 def chromadb_path(vault) -> Path:
-    """The one place that says where the search index is."""
-    return Path(setting("KB_CHROMADB", str(Path(vault) / ".chromadb")))
+    """The one place that says where the search index is.
+
+    With no KB_CHROMADB the index is <vault>/.chromadb, so each vault has its
+    own. KB_CHROMADB names one folder for the whole computer, and the indexer
+    keeps no vault in it, so a second vault (kb use, or KB_VAULT changed by
+    hand) would find the first vault's notes there and overwrite them when it
+    indexes. So the folder serves the vault whose id is in its vault-id file,
+    written by claim_chromadb when that vault indexes. Any other vault gets
+    its own index in its state folder. A folder from before 0.8 has no
+    vault-id yet: it stays the usual vault's, so a vault chosen with kb use
+    (KB_VAULT_POINTER=1, set by kb) never takes it."""
+    configured = setting("KB_CHROMADB")
+    if not configured:
+        return Path(vault) / ".chromadb"
+    shared = Path(configured)
+    vid = vault_id(vault, create=False)
+    try:
+        owner = (shared / "vault-id").read_text(encoding="utf-8").split()[0]
+    except (OSError, IndexError):
+        owner = None
+    if (vid and owner == vid) or (owner is None and not os.environ.get("KB_VAULT_POINTER")):
+        return shared
+    # A vault with no id yet (KeyBrain writes one on its first run) is told
+    # apart by its folder.
+    key = vid or "path-" + hashlib.sha256(str(Path(vault).resolve()).encode()).hexdigest()[:16]
+    return state_root() / "vaults" / key / "chromadb"
+
+
+def claim_chromadb(vault) -> None:
+    """Record that the shared index folder belongs to this vault, the first
+    time a vault that may use it indexes there."""
+    configured = setting("KB_CHROMADB")
+    vid = vault_id(vault, create=False)
+    if not configured or not vid or chromadb_path(vault) != Path(configured):
+        return
+    marker = Path(configured) / "vault-id"
+    if marker.exists():
+        return
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(vid + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def state_root() -> Path:

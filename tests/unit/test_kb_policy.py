@@ -240,3 +240,16 @@ def test_set_shares_the_rules_in_a_git_vault_that_ignored_them(vault):
     assert check.returncode == 1  # not ignored any more
     r = run_policy(vault, "set", "review=true")
     assert (vault / ".gitignore").read_text().count("!.keybrain/policy") == 1
+
+
+def test_scheduled_processor_files_nothing_on_a_read_only_computer(tmp_path):
+    """cron runs process-inbox.sh directly, so it checks kb read-only itself."""
+    vault = _process_vault(tmp_path)
+    cfg = tmp_path / "cfg" / "keybrain"
+    cfg.mkdir(parents=True)
+    (cfg / "config").write_text("KB_READ_ONLY=true\n")
+    result = _process(tmp_path, vault, "ollama/qwen3")
+    assert result.returncode == 0, result.stderr
+    assert "only reads the vault" in result.stderr
+    assert not (vault / "agent-ran").exists()
+    assert (vault / "inbox/note.md").exists()

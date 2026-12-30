@@ -202,3 +202,75 @@ def test_kb_policy_command(tmp_path):
     r = kb(["policy", "for", "the", "office"], env, tmp_path)
     assert r.returncode == 0
     assert any("policy for the office" in f.read_text() for f in inbox_files(vault))
+
+
+# ── one search index per vault ─────────────────────────────────────────────
+
+def _vault_with_id(path, vid):
+    (path / ".keybrain").mkdir(parents=True, exist_ok=True)
+    (path / ".keybrain" / "id").write_text(vid + "\n")
+    return path
+
+
+def test_index_dir_is_the_vaults_own_when_none_is_set(tmp_path, monkeypatch):
+    import kb_paths
+    monkeypatch.delenv("KB_CHROMADB", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    assert kb_paths.chromadb_path(tmp_path / "v") == tmp_path / "v" / ".chromadb"
+
+
+def test_a_shared_index_dir_serves_only_the_vault_that_built_it(tmp_path, monkeypatch):
+    """KB_CHROMADB is one folder per computer; a second vault must not read the
+    first vault's notes from it, or overwrite them when it indexes."""
+    import kb_paths
+    shared = tmp_path / "chromadb"
+    monkeypatch.setenv("KB_CHROMADB", str(shared))
+    monkeypatch.setenv("KB_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.delenv("KB_VAULT_POINTER", raising=False)
+    home = _vault_with_id(tmp_path / "Knowledge", "homevault1")
+    team = _vault_with_id(tmp_path / "team", "teamvault1")
+
+    # Before anyone indexes, the usual vault uses the folder and claims it.
+    assert kb_paths.chromadb_path(home) == shared
+    kb_paths.claim_chromadb(home)
+    assert (shared / "vault-id").read_text().strip() == "homevault1"
+    assert kb_paths.chromadb_path(home) == shared
+
+    # Another vault gets its own index in its state folder.
+    other = kb_paths.chromadb_path(team)
+    assert other != shared
+    assert other == tmp_path / "state" / "vaults" / "teamvault1" / "chromadb"
+    kb_paths.claim_chromadb(team)
+    assert (shared / "vault-id").read_text().strip() == "homevault1"
+
+
+def test_a_project_vault_never_takes_an_unclaimed_shared_index(tmp_path, monkeypatch):
+    """An index from before 0.8 has no owner: it belongs to the usual vault,
+    not to a vault chosen with kb use."""
+    import kb_paths
+    shared = tmp_path / "chromadb"
+    shared.mkdir()
+    monkeypatch.setenv("KB_CHROMADB", str(shared))
+    monkeypatch.setenv("KB_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("KB_VAULT_POINTER", "1")
+    team = _vault_with_id(tmp_path / "team", "teamvault1")
+    assert kb_paths.chromadb_path(team) == tmp_path / "state" / "vaults" / "teamvault1" / "chromadb"
+    kb_paths.claim_chromadb(team)
+    assert not (shared / "vault-id").exists()
+
+
+def test_kb_tells_scripts_when_the_vault_came_from_kb_use(tmp_path):
+    home = tmp_path / "home"
+    make_vault(home / "Knowledge")
+    team = make_vault(tmp_path / "team")
+    project = tmp_path / "p"
+    project.mkdir()
+    env = env_for(home, KB_CHROMADB=str(home / "chromadb"))
+    assert kb(["use", str(team)], env, project).returncode == 0
+    r = kb(["status", "--json"], env, project)
+    assert r.returncode == 0, r.stderr
+    data = json.loads(r.stdout)
+    assert data["vault"] == str(team.resolve())
+    assert data["search_index"]["path"].startswith(str(home / "state" / "vaults"))
+    r = kb(["status", "--json"], env, tmp_path)
+    assert json.loads(r.stdout)["search_index"]["path"] == str(home / "chromadb")

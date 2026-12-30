@@ -65,6 +65,7 @@ TEXT = {
         "no_index": "The search index is not built yet. Fix: kb index",
         "no_hits": "Your notes have nothing on that yet.",
         "sources": "Sources:",
+        "to_review": "to review",
         "no_agent": ("No agent to write the answer ({agent} not found). These are the notes "
                      "that match. Fix: kb init   (it finds the agents you have)"),
         "agent_failed": "The agent could not answer ({detail}). These are the notes that match.",
@@ -77,6 +78,7 @@ TEXT = {
         "no_index": "El índice de búsqueda aún no existe. Arreglo: kb index",
         "no_hits": "Tus notas todavía no tienen nada sobre eso.",
         "sources": "Fuentes:",
+        "to_review": "por revisar",
         "no_agent": ("No hay agente para escribir la respuesta (no se encontró {agent}). "
                      "Estas son las notas que coinciden. Arreglo: kb init   (encuentra tus agentes)"),
         "agent_failed": "El agente no pudo responder ({detail}). Estas son las notas que coinciden.",
@@ -130,7 +132,9 @@ def build_prompt(question, hits):
     blocks = []
     for i, hit in enumerate(hits, 1):
         title = hit.get("title") or hit.get("path", "")
-        blocks.append(f"Source {i} ({hit.get('path', '')}, {title}):\n{hit.get('text', '').strip()}")
+        note = ", not yet reviewed by the user" if hit.get("review") else ""
+        blocks.append(f"Source {i} ({hit.get('path', '')}, {title}{note}):\n"
+                      f"{hit.get('text', '').strip()}")
     return PROMPT["en"].format(sources="\n\n".join(blocks), question=question)
 
 
@@ -194,7 +198,10 @@ def source_lines(hits, numbers):
         hit = hits[n - 1]
         title = hit.get("title") or ""
         path = hit.get("path", "")
-        lines.append(f"[{n}] {path}" + (f" — {title}" if title and title != path else ""))
+        line = f"[{n}] {path}" + (f" — {title}" if title and title != path else "")
+        if hit.get("review"):
+            line += f"  ({TEXT[lang()]['to_review']})"
+        lines.append(line)
     return lines
 
 
@@ -224,8 +231,11 @@ def main(argv=None):
 
     def finish(message, code=0, numbers=None):
         numbers = numbers if numbers is not None else list(range(1, len(hits) + 1))
-        payload["sources"] = [{"n": n, "path": hits[n - 1].get("path", ""),
-                               "title": hits[n - 1].get("title", "")} for n in numbers]
+        payload["sources"] = [dict({"n": n, "path": hits[n - 1].get("path", ""),
+                                    "title": hits[n - 1].get("title", "")},
+                                   **({"review": hits[n - 1]["review"]}
+                                      if hits[n - 1].get("review") else {}))
+                              for n in numbers]
         if args.json:
             if message:
                 payload["error" if not payload["answer"] else "warning"] = message

@@ -100,3 +100,22 @@ def test_hybrid_text_output_labels_exact_matches(tmp_path):
     run("kb-index.py", [], vault)
     out = run("kb-search-semantic.py", ["8443", "--hybrid", "-n", "3"], vault)
     assert "Ingress rule" in out.stdout
+
+
+def test_results_say_when_a_note_waits_for_review(tmp_path):
+    """kb review marks what the processor filed; search shows it, so nobody
+    counts on a note the user hasn't checked without knowing."""
+    vault = make_vault(tmp_path)
+    path = vault / "raw/articles/rag.md"
+    path.write_text(path.read_text().replace('---\n\n', 'review: pending\n---\n\n', 1))
+    run("kb-index.py", [], vault)
+    data = json.loads(run("kb-search-semantic.py", ["vector database", "--json"], vault).stdout)
+    flags = {hit["path"]: hit.get("review") for hit in data["results"]}
+    assert flags["raw/articles/rag.md"] == "pending"
+    assert flags["wiki/concepts/vectors.md"] is None
+    out = run("kb-search-semantic.py", ["vector database"], vault).stdout
+    assert "(to review)" in out
+    # Approving it (kb review ok) takes the flag away without reindexing.
+    path.write_text(path.read_text().replace("review: pending\n", "", 1))
+    data = json.loads(run("kb-search-semantic.py", ["vector database", "--json"], vault).stdout)
+    assert all("review" not in hit for hit in data["results"])

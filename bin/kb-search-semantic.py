@@ -25,6 +25,11 @@ try:
 except ImportError:  # optional multilingual model
     kb_embed = None
 
+try:
+    import kb_review
+except ImportError:  # older bin/ without kb review
+    kb_review = None
+
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
 try:
     import kb_paths
@@ -174,6 +179,20 @@ def apply_budget(hits: list, preview_chars: int, max_tokens: int = None) -> list
     return out
 
 
+def mark_review(hits: list) -> list:
+    """Add review: pending to the hits whose note nobody has reviewed yet, so
+    whoever reads the result knows it may still be wrong (kb review)."""
+    if kb_review is None:
+        return hits
+    pending, out = {}, []
+    for hit in hits:
+        path = hit.get("path", "")
+        if path not in pending:
+            pending[path] = bool(path) and kb_review.is_pending(VAULT / path)
+        out.append(dict(hit, review=kb_review.PENDING) if pending[path] else hit)
+    return out
+
+
 def print_text(query: str, hits: list, total: int) -> None:
     print(f'\nResults for: "{query}"')
     print(f"   ({len(hits)} most relevant chunks)\n")
@@ -189,6 +208,8 @@ def print_text(query: str, hits: list, total: int) -> None:
             score_label = "exact-word match"
         else:
             score_label = f"{hit['relevance']}% relevant"
+        if hit.get("review"):
+            score_label += "  (to review)"
         print(f"  {hit['title']}{chunk_label}  [{hit['type']}]  {score_label}")
         print(f"   {hit['path']}")
         print()
@@ -248,7 +269,7 @@ def run_search(query: str, n_results: int = 6, doc_type: str = None,
                            "error": "Index is empty. Run: kb index"})
     hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid,
                       embedder)
-    hits = apply_budget(hits, preview_chars, max_tokens)
+    hits = mark_review(apply_budget(hits, preview_chars, max_tokens))
     payload = {"query": query, "results": hits, "total_indexed": total}
     if hybrid:
         payload["mode"] = mode

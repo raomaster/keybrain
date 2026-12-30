@@ -231,3 +231,73 @@ def test_without_kb_mcp_says_kb_update(tmp_path):
     assert done.returncode == 1
     assert "Fix: kb update" in done.stderr
     assert not (home / ".cursor" / "mcp.json").exists()
+
+
+def test_codex_table_with_a_comment_on_its_header_is_replaced(tmp_path):
+    import tomllib
+    home, vault, env = setup(tmp_path, dirs=[".codex"])
+    config = home / ".codex" / "config.toml"
+    config.write_text('[mcp_servers.keybrain] # personal notes\ncommand = "old"\nargs = []\n\n'
+                      '[mcp_servers."keybrain".env]\nKB_VAULT = "/old"\n\n'
+                      '[mcp_servers.other]\ncommand = "x"\n')
+    done = connect(env, "--read-only")
+    assert done.returncode == 0, done.stderr
+    data = tomllib.loads(config.read_text())
+    assert data["mcp_servers"]["keybrain"]["args"][-1] == "--read-only"
+    assert data["mcp_servers"]["keybrain"]["env"] == {"KB_VAULT": str(vault)}
+    assert data["mcp_servers"]["other"] == {"command": "x"}
+    connect(env, "--remove")
+    data = tomllib.loads(config.read_text())
+    assert "keybrain" not in data["mcp_servers"]
+
+
+def test_hermes_entry_that_differs_is_replaced(tmp_path):
+    """kb connect --read-only after a plain kb connect must take save away."""
+    home, vault, env = setup(tmp_path, clis=["hermes"])
+    (home / ".hermes").mkdir()
+    (home / ".hermes" / "config.yaml").write_text(
+        "mcp_servers:\n  keybrain:\n    command: /opt/kb/python\n"
+        f"    args: [{vault / 'bin' / 'kb_mcp.py'}]\n    env:\n      KB_VAULT: {vault}\n")
+    done = connect(env, "--read-only")
+    assert done.returncode == 0, done.stderr
+    assert "updated" in done.stdout
+    remove, add = calls(tmp_path, "hermes")
+    assert remove == ["mcp", "remove", "keybrain"]
+    assert add[-1] == "--read-only"
+
+
+def test_hermes_entry_that_matches_is_left_alone(tmp_path):
+    home, vault, env = setup(tmp_path, clis=["hermes"])
+    (home / ".hermes").mkdir()
+    (home / ".hermes" / "config.yaml").write_text(
+        "mcp_servers:\n  keybrain:\n    command: /opt/kb/python\n"
+        f"    args: [{vault / 'bin' / 'kb_mcp.py'}]\n    env:\n      KB_VAULT: {vault}\n")
+    done = connect(env)
+    assert "already set up" in done.stdout
+    assert calls(tmp_path, "hermes") == []
+
+
+def test_codex_server_with_a_dot_in_its_quoted_name_is_kept(tmp_path):
+    import tomllib
+    home, vault, env = setup(tmp_path, dirs=[".codex"])
+    config = home / ".codex" / "config.toml"
+    config.write_text('[mcp_servers.keybrain]\ncommand = "old"\n\n'
+                      '[mcp_servers."keybrain.extra"]\ncommand = "keep me"\n')
+    connect(env, "--read-only")
+    data = tomllib.loads(config.read_text())
+    assert data["mcp_servers"]["keybrain.extra"] == {"command": "keep me"}
+    connect(env, "--remove")
+    data = tomllib.loads(config.read_text())
+    assert "keybrain" not in data["mcp_servers"]
+    assert data["mcp_servers"]["keybrain.extra"] == {"command": "keep me"}
+
+
+def test_a_vault_from_kb_use_keeps_its_own_index_in_the_agent(tmp_path):
+    """Agents start kb_mcp.py without kb, so the entry carries what kb knew."""
+    home, vault, env = setup(tmp_path, dirs=[".cursor", ".gemini"])
+    connect(dict(env, KB_VAULT_POINTER="1"), "--agent", "cursor")
+    entry = json.loads((home / ".cursor" / "mcp.json").read_text())["mcpServers"]["keybrain"]
+    assert entry["env"] == {"KB_VAULT": str(vault), "KB_VAULT_POINTER": "1"}
+    connect(env, "--agent", "gemini")
+    gemini = json.loads((home / ".gemini" / "settings.json").read_text())["mcpServers"]["keybrain"]
+    assert gemini["env"] == {"KB_VAULT": str(vault)}

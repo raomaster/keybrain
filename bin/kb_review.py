@@ -190,6 +190,12 @@ def _head(path: Path, size: int = 8192):
         return None
 
 
+def is_pending(path: Path) -> bool:
+    """True when the note still has review: pending (used by kb search and kb ask)."""
+    text = _head(path)
+    return text is not None and review_value(text) == PENDING
+
+
 def pending(vault: Path) -> list:
     out = []
     for rel, path in filed_notes(vault):
