@@ -14,7 +14,7 @@ Needs your vault on the phone through the sync you already use (Obsidian Sync, i
 2. Tap **+**, name it `KeyBrain`, choose your vault, pick **New note** and set the folder to `inbox`.
 3. Tap **Save**.
 
-Now you can paste a link or type an idea and it becomes a new note in `inbox/`. Tap the microphone for a voice note: Obsidian writes the transcript into the note. Turn on **Save Audio File** in the capture settings if you also want the recording.
+Now you can paste a link or type an idea and it becomes a new note in `inbox/`. Tap the microphone for a voice note: Obsidian writes the transcript into the note, on iOS and on Android 13 or later. Turn on **Save Audio File** in the capture settings if you also want the recording. On Android 8 to 12, voice capture records audio without a transcript; type the idea instead, or send a voice message to Hermes (below), which transcribes it.
 
 To capture without opening Obsidian:
 
