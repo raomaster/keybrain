@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb search` and `kb index` without ChromaDB installed say `Fix: kb doctor --fix` instead of a Python traceback, and the inbox processor names `kb init` when its agent isn't installed.
 
 ### Changed
+- The README is now a short product page (what KeyBrain is, one-line install, a demo, an honest comparison with similar projects and its limits), with a Spanish version in `README.es.md`. The full reference moved to `docs/guide.md`, and `docs/README.md` lists the docs in the order most people need them. The first use case now starts from the one-line installer. A project page lives in `docs/index.html` for GitHub Pages; it and the demo video stay out of release packages, so they don't land in your vault.
 - Telemetry is off by default: onnxruntime, which computes the search embeddings, sends usage events to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is set, and now it is (ChromaDB's `ANONYMIZED_TELEMETRY` too). A value you set yourself wins.
 - The installer ends with three commands to try and `kb cron install` for automatic processing, instead of a long box that asked you to copy-paste a cron line to your agent.
 - `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.
