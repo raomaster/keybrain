@@ -11,8 +11,10 @@
 const obsidian = require('obsidian');
 const { Plugin, Modal, Notice, SuggestModal, PluginSettingTab, Setting, normalizePath } = obsidian;
 
+// kb process files only this folder, so notes are always saved here.
+const INBOX = 'inbox';
+
 const DEFAULT_SETTINGS = {
-  inboxFolder: 'inbox',
   kbCommand: '',
   results: 8,
 };
@@ -39,8 +41,6 @@ const TEXT = {
     desktopOnly: 'This needs the desktop app.',
     status: (n) => (n === 1 ? 'KeyBrain: 1 in inbox' : `KeyBrain: ${n} in inbox`),
     statusTip: 'Click to process the inbox now',
-    settingInbox: 'Inbox folder',
-    settingInboxDesc: 'Where new notes wait to be filed. KeyBrain uses "inbox".',
     settingCommand: 'KeyBrain command',
     settingCommandDesc: 'Leave empty to use bin/kb in this vault.',
     settingResults: 'Search results',
@@ -67,8 +67,6 @@ const TEXT = {
     desktopOnly: 'Esto necesita la app de escritorio.',
     status: (n) => (n === 1 ? 'KeyBrain: 1 en el inbox' : `KeyBrain: ${n} en el inbox`),
     statusTip: 'Clic para procesar el inbox ahora',
-    settingInbox: 'Carpeta del inbox',
-    settingInboxDesc: 'Donde esperan las notas nuevas. KeyBrain usa "inbox".',
     settingCommand: 'Comando de KeyBrain',
     settingCommandDesc: 'Déjalo vacío para usar bin/kb de este vault.',
     settingResults: 'Resultados de búsqueda',
@@ -236,9 +234,6 @@ class KeyBrainSettingTab extends PluginSettingTab {
     const t = this.plugin.t;
     const el = this.containerEl;
     el.empty();
-    new Setting(el).setName(t.settingInbox).setDesc(t.settingInboxDesc).addText((c) => c
-      .setValue(this.plugin.settings.inboxFolder)
-      .onChange(async (v) => { this.plugin.settings.inboxFolder = v.trim() || 'inbox'; await this.plugin.saveSettings(); }));
     new Setting(el).setName(t.settingCommand).setDesc(t.settingCommandDesc).addText((c) => c
       .setValue(this.plugin.settings.kbCommand)
       .onChange(async (v) => { this.plugin.settings.kbCommand = v.trim(); await this.plugin.saveSettings(); }));
@@ -299,11 +294,11 @@ class KeyBrainPlugin extends Plugin {
   }
 
   inInbox(path) {
-    return path.startsWith(normalizePath(this.settings.inboxFolder) + '/');
+    return path.startsWith(INBOX + '/');
   }
 
   async ensureInbox() {
-    const folder = normalizePath(this.settings.inboxFolder);
+    const folder = INBOX;
     if (!this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
     return folder;
   }
@@ -332,7 +327,7 @@ class KeyBrainPlugin extends Plugin {
 
   refreshStatus() {
     if (!this.statusEl) return;
-    const n = inboxCount(this.app.vault.getFiles().map((f) => f.path), this.settings.inboxFolder);
+    const n = inboxCount(this.app.vault.getFiles().map((f) => f.path), INBOX);
     this.statusEl.setText(this.t.status(n));
   }
 

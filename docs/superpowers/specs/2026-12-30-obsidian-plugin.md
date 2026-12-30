@@ -75,3 +75,12 @@ once per version through `kb-update-skills`, which every update already calls.
 - `kb ask` with citations in the plugin, after `kb ask` exists.
 - Submission to the Obsidian community directory (needs its own repo with
   manifest.json at the root and GitHub releases).
+
+## Review fixes (Codex, PR 26)
+
+- The inbox folder is fixed to `inbox/`. A setting for it let notes land in a
+  folder `kb process` never reads. An old `inboxFolder` in data.json is ignored.
+- The Windows installer (install-plugin.ps1) now follows the same rules as
+  `kb-obsidian --if-needed` and writes the same state file
+  (`%LOCALAPPDATA%\KeyBrain\vaults\<id>\obsidian-plugin`), so turning the
+  plugin off or deleting it in Obsidian holds after `kb update` on Windows too.

@@ -25,7 +25,7 @@ If you turn it off in Obsidian, `kb update` keeps its files current but leaves i
 
 ## What it touches
 
-- **Files:** it writes new notes only in the inbox folder (`inbox/` by default) and moves a note into the inbox when you send it there.
+- **Files:** it writes new notes only in `inbox/`, the folder `kb process` files and moves a note into the inbox when you send it there.
 - **Programs:** search and processing run this vault's `bin/kb` (`bin/kb.ps1` on Windows). Processing starts the agent you chose in `kb init` (OpenCode or Claude Code), which reads and writes your vault and may use the network to reach its model. Search reads KeyBrain's index outside the vault (`~/.local/share/keybrain` or `KB_CHROMADB`).
 - **Network:** the plugin itself makes no network requests and has no telemetry.
 - **Mobile:** saving to the inbox works on Obsidian mobile. Search and processing need the desktop app, because they run programs.

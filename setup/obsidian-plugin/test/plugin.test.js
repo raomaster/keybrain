@@ -65,6 +65,15 @@ test('saving writes a new inbox note and updates the count', async () => {
   assert.equal(await plugin.saveToInbox('   '), false);
 });
 
+test('notes go to inbox/ even with an old inbox folder setting, since kb process files only inbox/', async () => {
+  const app = fakeApp('/nowhere');
+  const plugin = new KeyBrainPlugin(app);
+  plugin.loadData = async () => ({ inboxFolder: 'capture' });
+  await plugin.onload();
+  await plugin.saveToInbox('idea');
+  assert.match(app.vault.getFiles()[0].path, /^inbox\//);
+});
+
 test('sending a note moves it into the inbox', async () => {
   const app = fakeApp('/nowhere');
   const plugin = new KeyBrainPlugin(app);
