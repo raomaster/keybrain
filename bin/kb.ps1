@@ -45,6 +45,10 @@ switch ($Command) {
     "processor" {
         bash "$VAULT\bin\kb-processor" @KbArgs
     }
+    "obsidian" {
+        $env:KB_VAULT = $VAULT
+        bash "$VAULT\bin\kb-obsidian" @KbArgs
+    }
     "index" {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-index.py" @KbArgs
     }
