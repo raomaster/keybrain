@@ -192,7 +192,54 @@ Step "Creating kb command for PowerShell"
 $kbScript = @"
 # kb - KeyBrain capture for Windows PowerShell
 param([string]`$Command, [Parameter(ValueFromRemainingArguments=`$true)][string[]]`$KbArgs)
-`$VAULT = `$env:KB_VAULT
+# kb use writes .keybrain-vault in a folder, so kb uses that vault there and in
+# the folders below it. Only vaults chosen with kb use on this computer count.
+function Get-KbConfigDir { `$base = `$env:XDG_CONFIG_HOME; if (-not `$base) { `$base = Join-Path `$HOME ".config" }; Join-Path `$base "keybrain" }
+function Test-KbVault([string]`$Path) { (Test-Path -LiteralPath (Join-Path `$Path "CLAUDE.md")) -and (Test-Path -LiteralPath (Join-Path `$Path "bin\process-inbox.sh")) }
+function Test-KbTrusted([string]`$Path) { `$f = Join-Path (Get-KbConfigDir) "vaults"; (Test-Path -LiteralPath `$f) -and (@(Get-Content -LiteralPath `$f) -contains `$Path) }
+function Find-KbPointer {
+    `$dir = (Get-Location).ProviderPath
+    while (`$dir) {
+        `$file = Join-Path `$dir ".keybrain-vault"
+        if (Test-Path -LiteralPath `$file -PathType Leaf) { return `$file }
+        `$parent = Split-Path -Parent `$dir
+        if (-not `$parent -or `$parent -eq `$dir) { break }
+        `$dir = `$parent
+    }
+    return `$null
+}
+function Resolve-KbPointer([string]`$File, [string]`$Line) {
+    if (-not `$Line) { `$Line = @(Get-Content -LiteralPath `$File | Where-Object { `$_.Trim() -and -not `$_.Trim().StartsWith("#") })[0] }
+    if (-not `$Line) { return `$null }
+    `$Line = `$Line.Trim()
+    if (`$Line.StartsWith("~/") -or `$Line.StartsWith("~\")) { `$Line = Join-Path `$HOME `$Line.Substring(2) }
+    if (-not [IO.Path]::IsPathRooted(`$Line)) { `$Line = Join-Path (Split-Path -Parent `$File) `$Line }
+    `$item = Get-Item -LiteralPath `$Line -ErrorAction SilentlyContinue
+    if (`$item -and `$item.PSIsContainer) { return `$item.FullName.TrimEnd('\', '/') }
+    return `$null
+}
+# KB_READ_ONLY in the environment or the config file: this computer only reads.
+function Test-KbReadOnly {
+    `$v = `$env:KB_READ_ONLY
+    `$cfg = Join-Path (Get-KbConfigDir) "config"
+    if (-not `$v -and (Test-Path -LiteralPath `$cfg)) {
+        `$line = @(Get-Content -LiteralPath `$cfg | Where-Object { `$_ -like "KB_READ_ONLY=*" }) | Select-Object -Last 1
+        if (`$line) { `$v = `$line.Substring(13) }
+    }
+    return @("true", "1", "yes", "on") -contains ("" + `$v).Trim().ToLower()
+}
+function Assert-KbWritable {
+    if (Test-KbReadOnly) { Write-Host "kb: this computer only reads the vault (KB_READ_ONLY), so nothing was saved. Fix: kb read-only off"; exit 1 }
+}
+`$POINTER_VAULT = `$null
+`$KbPointer = Find-KbPointer
+if (`$KbPointer) {
+    `$pv = Resolve-KbPointer `$KbPointer
+    if (`$pv -and (Test-KbVault `$pv) -and (Test-KbTrusted `$pv)) { `$POINTER_VAULT = `$pv }
+    elseif (`$Command -ne "use") { Write-Warning "`$KbPointer points to a vault you haven't chosen on this computer, so it is ignored. To use it: kb use <vault path>" }
+}
+`$VAULT = `$POINTER_VAULT
+if (-not `$VAULT) { `$VAULT = `$env:KB_VAULT }
 if (-not `$VAULT) { `$VAULT = "`$env:USERPROFILE\Knowledge" }
 `$VENV = `$env:KB_VENV
 if (-not `$VENV) { `$VENV = "$venvDir" }
@@ -214,11 +261,13 @@ if (((Test-Path "`$VAULT\logs") -or (Test-Path "`$VAULT\inbox\.archive")) -and (
 
 switch (`$Command) {
     "add" {
+        Assert-KbWritable
         if (-not `$ArgText) { Write-Host "Usage: kb add <file>"; exit 1 }
         Copy-Item `$ArgText `$INBOX\
         Write-Host "Added: `$(Split-Path -Leaf `$ArgText) -> inbox/"
     }
     "process" {
+        Assert-KbWritable
         # --here: process on this computer even if another one processes this vault.
         `$forceBefore = `$env:KB_PROCESS_FORCE
         if (`$KbArgs -contains "--here") { `$env:KB_PROCESS_FORCE = "true" }
@@ -255,6 +304,7 @@ switch (`$Command) {
         Write-Host "Last commit: `$last"
         `$lang = if ((Get-UICulture).Name -like "es*") { "es" } else { "en" }
         if (Test-Path "`$VAULT\bin\kb_cli.py") { & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_cli.py" privacy --lang `$lang 2>`$null }
+        if (Test-KbReadOnly) { Write-Host "Read only: this computer doesn't save, add or process (kb read-only off to change it)" }
     }
     "get-note" {
         & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_cli.py" get-note @KbArgs
@@ -263,6 +313,37 @@ switch (`$Command) {
     "review" {
         `$env:KB_VAULT = `$VAULT
         & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_review.py" @KbArgs
+        exit `$LASTEXITCODE
+    }
+    "use" {
+        `$here = Join-Path (Get-Location).ProviderPath ".keybrain-vault"
+        if (-not `$ArgText) {
+            Write-Host "Vault: `$VAULT"
+            if (`$POINTER_VAULT) { Write-Host "From:  `$KbPointer" }
+            Write-Host "Choose a vault for this folder and the ones below it with: kb use <vault path>"
+        } elseif (`$ArgText -eq "--clear") {
+            if (Test-Path -LiteralPath `$here) { Remove-Item -LiteralPath `$here; Write-Host "Removed `$here. kb uses your usual vault here again." }
+            else { Write-Host "No vault was chosen for this folder (`$here doesn't exist)." }
+        } else {
+            `$full = Resolve-KbPointer `$here `$ArgText
+            if (-not `$full -or -not (Test-KbVault `$full)) { Write-Host "kb: `$ArgText is not a KeyBrain vault (it needs CLAUDE.md and bin\process-inbox.sh)."; exit 1 }
+            `$trusted = Join-Path (Get-KbConfigDir) "vaults"
+            New-Item -ItemType Directory -Force -Path (Get-KbConfigDir) | Out-Null
+            if (-not (Test-KbTrusted `$full)) { Add-Content -LiteralPath `$trusted -Value `$full }
+            `$written = if ([IO.Path]::IsPathRooted(`$ArgText)) { `$full } else { `$ArgText }
+            Set-Content -LiteralPath `$here -Value `$written
+            Write-Host "This folder and the ones below it now use the vault in `$full."
+            Write-Host "Saved in `$here. Undo with: kb use --clear"
+        }
+    }
+    "policy" {
+        `$env:KB_VAULT = `$VAULT
+        & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_policy.py" @KbArgs
+        exit `$LASTEXITCODE
+    }
+    "read-only" {
+        `$lang = if ((Get-UICulture).Name -like "es*") { "es" } else { "en" }
+        & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_cli.py" read-only @KbArgs --lang `$lang
         exit `$LASTEXITCODE
     }
     "connect" {
@@ -288,6 +369,7 @@ switch (`$Command) {
     "open" { Start-Process explorer.exe `$VAULT }
     default {
         if (-not `$Command) { Write-Host "Usage: kb <text> | kb add <file> | kb search <query> | kb process | kb status | kb cron status | kb doctor"; exit 1 }
+        Assert-KbWritable
         `$content = `$Command
         if (`$ArgText) { `$content += " `$ArgText" }
         `$content | Out-File -FilePath "`$INBOX\`$TIMESTAMP.md" -Encoding utf8

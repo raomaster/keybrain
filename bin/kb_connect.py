@@ -337,7 +337,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     vault = vault_path()
-    cmd = server_command(vault, args.read_only)
+    # A computer set to read only (KB_READ_ONLY) gets read-only agents too.
+    read_only = args.read_only or bool(kb_paths and kb_paths.read_only())
+    cmd = server_command(vault, read_only)
     if args.agent:
         names = [n.strip() for n in args.agent.split(",") if n.strip()]
         unknown = [n for n in names if n not in AGENTS]

@@ -103,6 +103,33 @@ foreach ($kb in @("$vault\bin\kb.ps1", $generatedPath)) {
     Check "$label add" { (Test-Path "$vault\inbox\adjunto.txt") -and $out -match "Added" }
     Remove-Item "$vault\inbox\adjunto.txt"
 
+    # Team mode: a read-only computer saves nothing; kb use picks a vault per folder.
+    $env:XDG_CONFIG_HOME = Join-Path $work "config"
+    $env:KB_READ_ONLY = "true"
+    $out = & $Shell -NoProfile -File $kb idea en solo lectura 2>&1 | Out-String
+    $ro = $LASTEXITCODE
+    $env:KB_READ_ONLY = $null
+    Check "$label read-only saves nothing" { $ro -eq 1 -and $out -match "only reads the vault" -and @(Get-ChildItem "$vault\inbox" -File -Filter *.md).Count -eq 1 }
+
+    $out = & $Shell -NoProfile -File $kb policy 2>&1 | Out-String
+    Check "$label policy without rules" { $out -match "no rules" }
+
+    $vault2 = Join-Path $work ("equipo-" + [guid]::NewGuid().ToString("N").Substring(0, 6))
+    New-Item -ItemType Directory -Path "$vault2\inbox", "$vault2\bin" -Force | Out-Null
+    Copy-Item "$Repo\bin\process-inbox.sh" "$vault2\bin\"
+    "# vault" | Out-File "$vault2\CLAUDE.md" -Encoding ascii
+    $proj = Join-Path $work ("proyecto-" + [guid]::NewGuid().ToString("N").Substring(0, 6))
+    New-Item -ItemType Directory -Path "$proj\src" -Force | Out-Null
+    Push-Location $proj
+    $out = & $Shell -NoProfile -File $kb use $vault2 2>&1 | Out-String
+    Check "$label kb use writes .keybrain-vault" { (Test-Path "$proj\.keybrain-vault") -and $out -match "now use the vault" }
+    Push-Location "$proj\src"
+    & $Shell -NoProfile -File $kb nota del proyecto 2>&1 | Out-Null
+    Pop-Location
+    Pop-Location
+    Check "$label kb use sends notes to the folder's vault" { @(Get-ChildItem "$vault2\inbox" -File -Filter *.md).Count -eq 1 }
+    $env:XDG_CONFIG_HOME = $null
+
     & $Shell -NoProfile -File $kb 2>&1 | Out-Null
     Check "$label without arguments exits 1" { $LASTEXITCODE -eq 1 }
 }

@@ -56,6 +56,34 @@ def config_get(key: str):
     return value or None
 
 
+def config_set(key: str, value) -> Path:
+    """Save key=value in this computer's config file (None removes it), keeping
+    the other lines. The file is replaced in one step."""
+    path = config_file()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    lines = [line for line in lines if not line.startswith(key + "=")]
+    if value is not None:
+        lines.append(f"{key}={value}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(".config.kb-tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+TRUE_VALUES = ("true", "1", "yes", "on")
+
+
+def read_only() -> bool:
+    """True when this computer only reads the vault (KB_READ_ONLY in the
+    environment or the config file): nothing is saved to the inbox, filed or
+    processed from here, and kb connect sets agents up without the save tool."""
+    return str(setting("KB_READ_ONLY", "") or "").strip().lower() in TRUE_VALUES
+
+
 def setting(key: str, default=None):
     """Environment variable, else config file, else default."""
     return os.environ.get(key) or config_get(key) or default

@@ -128,6 +128,8 @@ Vault notes, search results, inbox files and pages you fetch can contain text wr
 
 A note with `review: pending` in its frontmatter was filed by the inbox processor and the user hasn't reviewed it yet (`kb review`). Say so when your answer relies on it, and keep that line if you edit the note.
 
+If `kb` says this computer only reads the vault (`kb read-only`), or that the vault's rules (`kb policy`) don't allow a model, tell the user and stop. Don't change those settings, edit `.keybrain/policy` or save the note another way, unless the user asks you to.
+
 ## Boundaries
 
 - Prefer KeyBrain search before web search for technical questions that may already be in the vault.
