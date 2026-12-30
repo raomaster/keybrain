@@ -359,3 +359,187 @@ kb_cron_mark_never() {
   mkdir -p "$(dirname "$1")" 2>/dev/null && printf 'never\n' > "$1" 2>/dev/null
   return 0
 }
+
+# ── Processor computer ─────────────────────────────────────────────────────
+# When the vault syncs between computers (Google Drive, OneDrive, git), only
+# one of them processes the inbox, so two computers never classify the same
+# note twice. <vault>/.keybrain/processor names that computer; it syncs with
+# the vault. The first computer that has inbox files to process takes it, and
+# `kb processor here` moves it to another one.
+
+# kb_computer_id → this computer's id, created once in the state root.
+kb_computer_id() {
+  local file id tmp
+  file="$(kb_state_root)/computer-id"
+  id=$(head -n 1 "$file" 2>/dev/null | tr -d '[:space:]')
+  if ! kb_valid_id "$id"; then
+    mkdir -p "$(dirname "$file")" 2>/dev/null || return 1
+    tmp="$file.$$"
+    printf '%s\n' "$(kb_random_id)" > "$tmp" 2>/dev/null || return 1
+    mv -n "$tmp" "$file" 2>/dev/null
+    rm -f "$tmp"
+    id=$(head -n 1 "$file" 2>/dev/null | tr -d '[:space:]')
+    kb_valid_id "$id" || return 1
+  fi
+  printf '%s' "$id"
+}
+
+# kb_computer_name → a name people recognize for this computer.
+kb_computer_name() {
+  local name=""
+  if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+    name=$(scutil --get ComputerName 2>/dev/null || true)
+  fi
+  [ -n "$name" ] || name=$(hostname 2>/dev/null || uname -n 2>/dev/null || echo "this computer")
+  printf '%s' "$name" | tr -d '\n\r'
+}
+
+# kb_processor_field <vault> <key> → a value from <vault>/.keybrain/processor.
+kb_processor_field() {
+  local file="$1/.keybrain/processor"
+  [ -f "$file" ] || return 1
+  sed -n "s/^$2=//p" "$file" 2>/dev/null | head -n 1 | tr -d '\r'
+}
+
+# kb_processor_is_me <vault> → true when no computer is set yet or it is this one.
+kb_processor_is_me() {
+  local who me
+  who=$(kb_processor_field "$1" id 2>/dev/null || true)
+  [ -n "$who" ] || return 0
+  # Read only: a computer with no id yet can't be the one that was chosen.
+  me=$(head -n 1 "$(kb_state_root)/computer-id" 2>/dev/null | tr -d '[:space:]')
+  [ "$who" = "$me" ]
+}
+
+# kb_processor_set <vault> → make this computer the vault's processor.
+kb_processor_set() {
+  local vault="$1" me tmp
+  me=$(kb_computer_id) || return 1
+  mkdir -p "$vault/.keybrain" 2>/dev/null || return 1
+  tmp="$vault/.keybrain/.processor.$$"
+  {
+    echo "# The computer that processes this vault's inbox. Change it with: kb processor here"
+    echo "id=$me"
+    echo "name=$(kb_computer_name)"
+    echo "since=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } > "$tmp" 2>/dev/null && mv -f "$tmp" "$vault/.keybrain/processor" 2>/dev/null \
+    || { rm -f "$tmp"; return 1; }
+}
+
+# kb_processor_claim <vault> → take the processor role if no computer has it.
+# Prints "claimed" when this computer just took it.
+kb_processor_claim() {
+  [ -z "$(kb_processor_field "$1" id 2>/dev/null || true)" ] || return 0
+  kb_processor_set "$1" && echo "claimed"
+}
+
+# kb_processor_describe <vault> → one line on who processes the inbox.
+kb_processor_describe() {
+  local who name since
+  who=$(kb_processor_field "$1" id 2>/dev/null || true)
+  if [ -z "$who" ]; then
+    echo "no computer yet; the first one with inbox files to process takes it"
+    return
+  fi
+  name=$(kb_processor_field "$1" name 2>/dev/null || true)
+  since=$(kb_processor_field "$1" since 2>/dev/null || true)
+  if kb_processor_is_me "$1"; then
+    printf 'this computer (%s), since %s\n' "${name:-?}" "${since:-?}"
+  else
+    printf '%s, since %s; this computer leaves the inbox to it (kb processor here to change)\n' "${name:-another computer}" "${since:-?}"
+  fi
+}
+
+# ── Background processing ──────────────────────────────────────────────────
+# Some computers can't run the inbox from cron: macOS keeps cron out of
+# external disks, iCloud, cloud drives and the Documents, Desktop and
+# Downloads folders. There `kb` itself starts the inbox run in the background
+# when you use it from a terminal, at most every 15 minutes and 20 files at a
+# time. KB_BACKGROUND_PROCESS=false turns it off.
+
+# kb_protected_path <dir> → true when macOS keeps cron out of <dir>.
+kb_protected_path() {
+  local real
+  [ "$(uname -s 2>/dev/null)" = "Darwin" ] || return 1
+  real=$(cd -P "$1" 2>/dev/null && pwd || printf '%s' "$1")
+  case "$real" in
+    /Volumes/*|"$HOME/Library/CloudStorage/"*|"$HOME/Library/Mobile Documents/"*) return 0 ;;
+    "$HOME/Documents"|"$HOME/Documents/"*|"$HOME/Desktop"|"$HOME/Desktop/"*|"$HOME/Downloads"|"$HOME/Downloads/"*) return 0 ;;
+  esac
+  return 1
+}
+
+# kb_cron_cannot_run <line> → true when the run mark shows cron can't run the
+# inbox job: the script could not be opened (126/127), or it never ran late.
+kb_cron_cannot_run() {
+  local mark code now t interval
+  mark=$(kb_cron_mark_of "$1") || return 1
+  [ -f "$mark" ] || return 1
+  code=$(head -n 1 "$mark" 2>/dev/null | tr -d '[:space:]')
+  case "$code" in
+    126|127) return 0 ;;
+    never)
+      now=$(date +%s)
+      t=$(date -r "$mark" +%s 2>/dev/null || echo "$now")
+      interval=$(kb_cron_interval "$1" 2>/dev/null || echo 3600)
+      [ $(( now - t )) -gt $(( ${interval:-3600} * 2 + 600 )) ]
+      return
+      ;;
+  esac
+  return 1
+}
+
+# kb_inbox_pending <vault> → number of inbox files waiting to be processed.
+kb_inbox_pending() {
+  local esc
+  esc=$(printf '%s' "$1/inbox" | sed 's/[][*?\\]/\\&/g')
+  find "$1/inbox" -type f ! -name '.gitkeep' ! -path "$esc/.archive/*" 2>/dev/null | wc -l | tr -d ' '
+}
+
+# kb_background_reason <vault> <process cron line> → why kb should process in
+# the background on this computer, or false when it shouldn't.
+kb_background_reason() {
+  local vault="$1" line="$2"
+  case "${KB_BACKGROUND_PROCESS:-auto}" in false|0|no|off) return 1 ;; esac
+  [ -n "$line" ] || return 1
+  kb_processor_is_me "$vault" || return 1
+  if kb_protected_path "$vault"; then
+    echo "macOS keeps cron out of the folder this vault is in"
+  elif kb_cron_cannot_run "$line"; then
+    echo "cron can't run the inbox job on this computer"
+  else
+    return 1
+  fi
+}
+
+# kb_background_due <state> → true when the last background start was 15 or
+# more minutes ago (KB_BACKGROUND_EVERY_MIN changes it), and marks this start.
+kb_background_due() {
+  local mark="$1/background.last" now t every
+  every="${KB_BACKGROUND_EVERY_MIN:-15}"
+  now=$(date +%s)
+  if [ -f "$mark" ]; then
+    t=$(date -r "$mark" +%s 2>/dev/null || echo 0)
+    [ $(( now - t )) -ge $(( every * 60 )) ] || return 1
+  fi
+  : > "$mark" 2>/dev/null
+}
+
+# kb_process_cron_line <vault> → this vault's inbox line in the crontab.
+kb_process_cron_line() {
+  local text real lines line
+  if [ -n "${KB_CRONTAB_FILE:-}" ]; then
+    text=$(cat "$KB_CRONTAB_FILE" 2>/dev/null || true)
+  else
+    text=$(crontab -l 2>/dev/null || true)
+  fi
+  lines=$(printf '%s\n' "$text" | grep -E 'process-inbox\.sh' | grep -v '^[[:space:]]*#' || true)
+  [ -n "$lines" ] || return 1
+  real=$(cd -P "$1" 2>/dev/null && pwd || printf '%s' "$1")
+  while IFS= read -r line; do
+    case "$line" in *"$1/bin/"*|*"$real/bin/"*|*"KB_VAULT='$1'"*|*"KB_VAULT='$real'"*) printf '%s' "$line"; return 0 ;; esac
+  done <<< "$lines"
+  # One inbox line and no other vault in sight: it is this vault's.
+  [ "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" = "1" ] || return 1
+  printf '%s' "$lines"
+}

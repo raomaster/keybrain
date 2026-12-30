@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# kb-processor — which computer processes this vault's inbox.
+#
+#   kb processor        show it
+#   kb processor here   make this computer the one that processes it
+#
+# When a vault syncs between computers (Google Drive, OneDrive, git), only one
+# of them processes the inbox, so a note is never classified twice. The first
+# computer with inbox files to process takes the role. The choice lives in
+# <vault>/.keybrain/processor and syncs with the vault.
+
+set -euo pipefail
+
+VAULT="${KB_VAULT:-}"
+if [ -z "$VAULT" ] || [ ! -d "$VAULT/inbox" ]; then
+  echo "kb processor: no KeyBrain vault found. Set KB_VAULT to your vault path." >&2
+  exit 1
+fi
+# shellcheck source=kb-lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+
+case "${1:-}" in
+  ""|status)
+    echo "Inbox processed by: $(kb_processor_describe "$VAULT")"
+    ;;
+  here)
+    if kb_processor_is_me "$VAULT" && [ -n "$(kb_processor_field "$VAULT" id 2>/dev/null || true)" ]; then
+      echo "This computer ($(kb_computer_name)) already processes this vault's inbox."
+      exit 0
+    fi
+    before=$(kb_processor_field "$VAULT" name 2>/dev/null || true)
+    if ! kb_processor_set "$VAULT"; then
+      echo "kb processor: could not write $VAULT/.keybrain/processor." >&2
+      exit 1
+    fi
+    echo "This computer ($(kb_computer_name)) now processes this vault's inbox."
+    if [ -n "$before" ]; then
+      echo "$before will leave the inbox to it once the vault has synced there."
+    fi
+    ;;
+  -h|--help)
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    echo "Usage: kb processor [here]" >&2
+    exit 1
+    ;;
+esac

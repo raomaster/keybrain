@@ -35,8 +35,15 @@ switch ($Command) {
         Write-Host "Added: $(Split-Path -Leaf $ArgText) -> inbox/"
     }
     "process" {
+        # --here: process on this computer even if another one processes this vault.
+        $forceBefore = $env:KB_PROCESS_FORCE
+        if ($KbArgs -contains "--here") { $env:KB_PROCESS_FORCE = "true" }
         Write-Host "Processing inbox..."
-        bash "$VAULT\bin\process-inbox.sh"
+        try { bash "$VAULT\bin\process-inbox.sh" }
+        finally { $env:KB_PROCESS_FORCE = $forceBefore }
+    }
+    "processor" {
+        bash "$VAULT\bin\kb-processor" @KbArgs
     }
     "index" {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-index.py" @KbArgs
