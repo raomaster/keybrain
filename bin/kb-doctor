@@ -179,6 +179,15 @@ check_runtime() {
       warn "ChromaDB is not importable with $python_bin, so search and indexing don't work"
       fix "kb doctor --fix"
     fi
+    if ! "$python_bin" -c "import sys; sys.exit(sys.version_info < (3, 11))" >/dev/null 2>&1; then
+      warn "kb mcp (KeyBrain for agents over MCP) needs Python 3.11 or newer; the kb commands and the skill still work"
+      fix "install Python 3.12 (https://www.python.org/downloads/), then kb doctor --fix"
+    elif "$python_bin" -c "import mcp" >/dev/null 2>&1; then
+      ok "MCP SDK works (kb mcp, kb connect)"
+    else
+      warn "The MCP SDK is not installed, so kb mcp doesn't work; the kb commands and the skill still work"
+      fix "kb doctor --fix"
+    fi
   else
     fail "No usable Python found in KB_VENV or PATH"
     fix "install Python 3.12 (https://www.python.org/downloads/), then kb doctor --fix"

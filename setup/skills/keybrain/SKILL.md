@@ -19,6 +19,8 @@ KeyBrain lives at `${KB_VAULT:-$HOME/Knowledge}`. One command, `kb`, does everyt
 
 Output with `--json` is stable for agents. `--max-tokens` keeps results inside your context budget.
 
+If your tools include KeyBrain's MCP server (tools `search`, `read_note`, `save` and `status` from the `keybrain` server, added with `kb connect`), use those tools instead of the commands: they do the same with less output. Use the commands when those tools are not there.
+
 ## Search First
 
 When the user asks to search or consult their KB:

@@ -113,3 +113,31 @@ def test_help_in_spanish(tmp_path):
     assert "buscar en tus notas" in result.stdout
     result = run_kb(["help"], vault, lang="es_CL.UTF-8")
     assert "Lo de todos los días" in result.stdout
+
+
+PY_RECORDER = """import os, sys
+open(os.environ["KB_TEST_RECORD"], "w").write("\\n".join([sys.argv[0]] + sys.argv[1:]))
+"""
+
+
+def test_connect_and_mcp_run_their_scripts(tmp_path):
+    vault = make_vault(tmp_path)
+    for name in ("kb_connect.py", "kb_mcp.py"):
+        (vault / "bin" / name).write_text(PY_RECORDER)
+    record = tmp_path / "called"
+    for args, script in ((["connect", "--agent", "cursor", "--read-only"], "kb_connect.py"),
+                         (["mcp", "--read-only"], "kb_mcp.py")):
+        result = run_kb(args, vault, record=record)
+        assert result.returncode == 0, result.stderr
+        called = record.read_text().splitlines()
+        assert called[0].endswith(f"bin/{script}")
+        assert called[1:] == args[1:]
+    assert list((vault / "inbox").glob("*.md")) == []
+
+
+def test_connect_with_other_words_is_still_a_note(tmp_path):
+    vault = make_vault(tmp_path)
+    result = run_kb(["connect", "with", "Ana", "tomorrow"], vault)
+    assert result.returncode == 0
+    (note,) = (vault / "inbox").glob("*.md")
+    assert note.read_text().strip() == "connect with Ana tomorrow"

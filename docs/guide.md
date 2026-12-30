@@ -125,6 +125,8 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
 | `kb hermes-memory` | KeyBrain as Hermes' memory provider: `status`, `on` (explains the costs and asks first) or `off`. Off by default |
 | `kb obsidian` | Show whether KeyBrain for Obsidian is installed and on; `install` and `remove` |
+| `kb connect` | Add KeyBrain's MCP server to the agents on this computer (`--agent NAME`, `--read-only`, `--remove`, `--dry-run`, `--list`). See [Agents over MCP](#agents-over-mcp) |
+| `kb mcp` | KeyBrain as an MCP server over stdio, started by your agent (`--read-only`; `--check` says if it works) |
 | `kb help` | Every command, in groups (`kb` alone shows the few most people need). In Spanish when your terminal is |
 | `kb open` | Open vault in file manager |
 
@@ -138,6 +140,41 @@ KeyBrain installs a universal `keybrain` skill for coding agents. Ask naturally:
 | "guarda esto en KeyBrain" | Save durable content to the inbox |
 | "procesa mi KB" | Run the configured inbox processor |
 | "revisa la salud de mi vault" | Check structure, indexes, and pending inbox files |
+
+### Agents over MCP
+
+Agents that speak [MCP](https://modelcontextprotocol.io) can use KeyBrain as a tool instead of running commands. One command sets it up:
+
+```bash
+kb connect              # Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, OpenCode, Copilot CLI, Hermes
+kb connect --read-only  # they can search and read, not save
+kb connect --remove     # take it out again
+kb mcp --check          # start the server once and say if it works
+```
+
+`kb connect` only touches agents it finds. It uses each agent's own `mcp add` command where there is one, and otherwise edits its config file after keeping a copy in KeyBrain's state folder (`connect-backup/`). A config file it can't edit safely, such as JSON with comments, is left as it is, and it prints what to add by hand. Restart the agent afterwards.
+
+The agent gets four tools:
+
+| Tool | What it does |
+|------|-------------|
+| `search` | Find passages by meaning, with path, title and relevance. About 1,500 tokens in total by default (`max_tokens`), at most 20 results |
+| `read_note` | Read one `.md` note of the vault by path, cut to about 4,000 tokens by default. Nothing outside the vault |
+| `save` | Save text or a link to the inbox as a new file; KeyBrain files it later. Not there with `--read-only` |
+| `status` | Version, vault, notes waiting in the inbox, search index and where your notes go |
+
+The server talks over **stdio only**: the agent starts it as a child process and it stops with the agent. It opens no port and leaves nothing running, so there is no network service for a firewall or security tool to flag. It needs Python 3.11 or newer; `kb update` installs the MCP SDK, and with an older Python the `kb` commands and the skill keep working (`kb doctor` says what to do). The skill stays for agents without MCP, and it tells agents to use the MCP tools when they are there. Why and how this was decided: [decision record](superpowers/specs/2026-12-30-mcp.md).
+
+**At work, with an allowlist.** `kb connect --list` prints the exact command the agents run, for example `/Users/you/Knowledge/.venv/bin/python /Users/you/Knowledge/bin/kb_mcp.py`.
+
+- Claude Code: an administrator allows it in managed settings by that exact command, every argument in order:
+
+  ```json
+  { "allowedMcpServers": [ { "serverCommand": ["/Users/you/Knowledge/.venv/bin/python", "/Users/you/Knowledge/bin/kb_mcp.py"] } ] }
+  ```
+
+  With `--read-only`, add `"--read-only"` at the end of the list. See [Claude Code: managed MCP](https://code.claude.com/docs/en/managed-mcp.md).
+- GitHub Copilot with "Registry only": the server must be in your organization's MCP registry under the name `keybrain`. See [MCP allowlist enforcement](https://docs.github.com/en/copilot/reference/enterprise-administrators/mcp-allowlist-enforcement).
 
 ## Supported formats
 

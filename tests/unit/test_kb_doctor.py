@@ -208,3 +208,36 @@ def test_kb_doctor_fix_skips_a_folder_that_is_not_a_vault(tmp_path):
     result = run_doctor(["--fix"], folder, tmp_path)
     assert "doesn't look like a KeyBrain vault" in result.stdout
     assert list(folder.iterdir()) == []
+
+
+def fake_python(vault, version_ok=True, has_mcp=True):
+    make_executable(vault / ".venv" / "bin" / "python3", f"""#!/usr/bin/env bash
+case "$*" in
+  *version_info*) exit {0 if version_ok else 1} ;;
+  *"import mcp"*) exit {0 if has_mcp else 1} ;;
+esac
+exit 0
+""")
+
+
+def test_kb_doctor_reports_the_mcp_sdk(tmp_path):
+    vault = make_vault(tmp_path)
+    fake_python(vault)
+    result = run_doctor([], vault, tmp_path)
+    assert "MCP SDK works (kb mcp, kb connect)" in result.stdout
+
+
+def test_kb_doctor_says_how_to_install_the_mcp_sdk(tmp_path):
+    vault = make_vault(tmp_path)
+    fake_python(vault, has_mcp=False)
+    result = run_doctor([], vault, tmp_path)
+    assert result.returncode == 0
+    assert "The MCP SDK is not installed" in result.stdout
+    assert "the kb commands and the skill still work" in result.stdout
+
+
+def test_kb_doctor_explains_old_python_for_mcp(tmp_path):
+    vault = make_vault(tmp_path)
+    fake_python(vault, version_ok=False)
+    result = run_doctor([], vault, tmp_path)
+    assert "kb mcp (KeyBrain for agents over MCP) needs Python 3.11" in result.stdout
