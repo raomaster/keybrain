@@ -208,12 +208,15 @@ def search(query: str, n_results: int = 6, doc_type: str = None,
            as_json: bool = False, min_score: float = None, unique_files: bool = False,
            max_tokens: int = None, preview_chars: int = 600,
            hybrid: bool = False, model: str = None) -> None:
-    import chromadb
+    if kb_paths is not None:
+        chromadb = kb_paths.import_chromadb(as_json)
+    else:
+        import chromadb
     if not DB_PATH.exists():
         if as_json:
-            emit_json({"query": query, "results": [], "error": "ChromaDB not initialized. Run first: kb-index"})
+            emit_json({"query": query, "results": [], "error": "ChromaDB not initialized: the search index is not built yet. Fix: kb index"})
         else:
-            print("ERROR: ChromaDB not initialized. Run first: kb-index")
+            print("ERROR: ChromaDB not initialized: the search index is not built yet. Fix: kb index")
         sys.exit(1)
 
     client = chromadb.PersistentClient(path=str(DB_PATH))

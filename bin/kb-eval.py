@@ -119,9 +119,12 @@ def main():
         except search_mod.kb_embed.EmbedError as exc:
             print(f"ERROR: {exc}")
             sys.exit(2)
-    import chromadb
+    if search_mod.kb_paths is not None:
+        chromadb = search_mod.kb_paths.import_chromadb()
+    else:
+        import chromadb
     if not search_mod.DB_PATH.exists():
-        print("ERROR: ChromaDB not initialized. Run first: kb-index")
+        print("ERROR: ChromaDB not initialized: the search index is not built yet. Fix: kb index")
         sys.exit(1)
     client = chromadb.PersistentClient(path=str(search_mod.DB_PATH))
     col, embedder, model_used = search_mod.open_collection(client, model)

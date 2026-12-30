@@ -193,6 +193,7 @@ esac
 if [ -n "$AGENT_BIN" ] && [ ! -x "$AGENT_BIN" ] && ! command -v "$AGENT_BIN" >/dev/null 2>&1; then
   log "ERROR: $KB_PROCESS_AGENT not found (looked for $AGENT_BIN)."
   log "  Install it, set $AGENT_VAR to its path, or choose the other agent with KB_PROCESS_AGENT=opencode or KB_PROCESS_AGENT=claude."
+  log "  Fix: kb init   (it finds the agents you have and lets you pick one)"
   log "  The $FILE_COUNT file(s) stay in inbox/."
   exit 127
 fi

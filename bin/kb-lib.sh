@@ -543,3 +543,108 @@ kb_process_cron_line() {
   [ "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" = "1" ] || return 1
   printf '%s' "$lines"
 }
+
+# kb_sha256 <file> → the file's SHA-256, or nothing when no tool can compute it.
+kb_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" 2>/dev/null | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" 2>/dev/null | awk '{print $1}'
+  fi
+}
+
+# kb_venv_python <venv> → the venv's Python, or nothing when the venv has none.
+kb_venv_python() {
+  if [ -x "$1/bin/python3" ]; then printf '%s' "$1/bin/python3"
+  elif [ -f "$1/Scripts/python.exe" ]; then printf '%s' "$1/Scripts/python.exe"
+  fi
+}
+
+# kb_deps_mark <vault> → the file that records which requirements.txt was last
+# installed (its SHA-256) and in which venv (its real path). Same idea as
+# pre-commit's .install_state_v1. It may create the state folder.
+kb_deps_mark() {
+  printf '%s' "$(kb_state_or_legacy "$1")/requirements.sha256"
+}
+
+# kb_deps_mark_peek <vault> → the same file for read-only checks (kb doctor):
+# it creates no vault id and no state folder.
+kb_deps_mark_peek() {
+  local dir
+  if dir=$(kb_state_dir_peek "$1"); then
+    printf '%s' "$dir/requirements.sha256"
+  else
+    printf '%s' "$1/logs/requirements.sha256"
+  fi
+}
+
+# kb_deps_stamp <vault> <venv> → the two lines a mark holds: the hash of the
+# vault's requirements.txt and the venv's real path. Empty without a hash.
+kb_deps_stamp() {
+  local want real
+  want=$(kb_sha256 "$1/requirements.txt")
+  [ -n "$want" ] || return 0
+  real=$(cd -P "$2" 2>/dev/null && pwd || printf '%s' "$2")
+  printf '%s\n%s' "$want" "$real"
+}
+
+# kb_deps_current <vault> <venv> → true when <venv> has installed this vault's
+# requirements.txt (or there is nothing to check). Creates nothing.
+kb_deps_current() {
+  local stamp
+  [ -f "$1/requirements.txt" ] || return 0
+  stamp=$(kb_deps_stamp "$1" "${2:-$1/.venv}")
+  [ -n "$stamp" ] || return 0
+  [ "$(head -n 2 "$(kb_deps_mark_peek "$1")" 2>/dev/null || true)" = "$stamp" ]
+}
+
+# kb_deps_record <vault> <venv> → marks this vault's requirements.txt as
+# installed in <venv>.
+kb_deps_record() {
+  local stamp mark
+  stamp=$(kb_deps_stamp "$1" "${2:-$1/.venv}")
+  [ -n "$stamp" ] || return 0
+  mark=$(kb_deps_mark "$1")
+  mkdir -p "$(dirname "$mark")" 2>/dev/null || true
+  printf '%s\n' "$stamp" > "$mark" 2>/dev/null || true
+  rm -f "$mark.failed" 2>/dev/null || true
+}
+
+# kb_deps_sync <vault> <venv> [--if-needed] → installs requirements.txt in the
+# venv when it changed since the last install, so a `kb update` that brings a
+# new or pinned Python package needs no manual pip step. With --if-needed it
+# skips quietly when nothing changed, when there is no venv (it never installs
+# into the system Python), when KB_DEPS_SYNC=false, or when the same version
+# already failed (kb doctor --fix retries). Messages go to stderr.
+kb_deps_sync() {
+  local vault="$1" venv="$2" if_needed="${3:-}" req py stamp mark log
+  req="$vault/requirements.txt"
+  [ -f "$req" ] || return 0
+  if [ "$if_needed" = "--if-needed" ]; then
+    [ "${KB_DEPS_SYNC:-true}" != "false" ] || return 0
+    kb_deps_current "$vault" "$venv" && return 0
+  fi
+  py=$(kb_venv_python "$venv")
+  if [ -z "$py" ]; then
+    [ "$if_needed" = "--if-needed" ] && return 0
+    echo "kb: no Python environment at $venv." >&2
+    return 1
+  fi
+  stamp=$(kb_deps_stamp "$vault" "$venv")
+  if [ "$if_needed" = "--if-needed" ] && [ -n "$stamp" ] \
+     && [ "$(head -n 2 "$(kb_deps_mark_peek "$vault").failed" 2>/dev/null || true)" = "$stamp" ]; then
+    return 0
+  fi
+  mark=$(kb_deps_mark "$vault")
+  mkdir -p "$(dirname "$mark")" 2>/dev/null || true
+  log="$(dirname "$mark")/pip-install.log"
+  echo "kb: installing KeyBrain's Python parts for this version (once)..." >&2
+  if "$py" -m pip install --quiet --disable-pip-version-check -r "$req" > "$log" 2>&1; then
+    kb_deps_record "$vault" "$venv"
+    return 0
+  fi
+  [ -n "$stamp" ] && printf '%s\n' "$stamp" > "$mark.failed" 2>/dev/null
+  echo "kb: could not install KeyBrain's Python parts (details in $log)." >&2
+  echo "    Fix: kb doctor --fix   (it tries again)" >&2
+  return 1
+}
