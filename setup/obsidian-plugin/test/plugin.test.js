@@ -141,3 +141,31 @@ test('ask runs kb ask --json and returns the answer with its sources', { skip: p
   assert.equal(failed.sources.length, 1);
   fs.rmSync(base, { recursive: true, force: true });
 });
+
+test('status combines kb status --json and kb doctor, and repair runs kb doctor --fix', { skip: process.platform === 'win32' }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-plugin-'));
+  fs.mkdirSync(path.join(base, 'bin'));
+  const kb = path.join(base, 'bin', 'kb');
+  fs.writeFileSync(kb, [
+    '#!/usr/bin/env bash',
+    'printf "%s\\n" "$*" >> "$KB_VAULT/args"',
+    'if [ "$1" = "status" ]; then echo \'{"version":"0.7.0","inbox":{"pending":3},"search_index":{"exists":false},"privacy":{"private":true}}\'; exit 0; fi',
+    'if [ "$2" = "--fix" ]; then echo "Summary: 9 ok, 0 warning(s), 0 failure(s)"; exit 0; fi',
+    'printf "%s\\n" "[OK]   inbox/ exists" "[WARN] search index not built" "       Fix: kb index"; exit 0',
+  ].join('\n'));
+  fs.chmodSync(kb, 0o755);
+  const plugin = new KeyBrainPlugin(fakeApp(base));
+  await plugin.onload();
+  assert.ok(plugin.commands.some((c) => c.id === 'status'));
+  const report = await plugin.status();
+  assert.equal(report.error, '');
+  assert.equal(report.status.search_index.exists, false);
+  assert.equal(report.checked, true);
+  assert.deepEqual(report.problems, [{ level: 'warn', text: 'search index not built', fix: 'kb index' }]);
+  notices.length = 0;
+  await plugin.repair();
+  assert.deepEqual(notices, ['Repair finished.']);
+  const args = fs.readFileSync(path.join(base, 'args'), 'utf8').trim().split('\n').sort();
+  assert.deepEqual(args, ['doctor', 'doctor --fix', 'status --json']);
+  fs.rmSync(base, { recursive: true, force: true });
+});

@@ -94,3 +94,16 @@ once per version through `kb-update-skills`, which every update already calls.
 - The answer is shown as plain text, not rendered as Markdown or HTML,
   because it can quote notes that came from the web.
 - Desktop only, like search: it runs a program.
+
+
+## Status window (0.2.0)
+
+**What.** A click on "KeyBrain: N in inbox" opens a status window instead of starting `kb process`. It shows the notes waiting with a **Process now** button, whether the search index exists, the last saved change, where notes go (from `kb status --json` → `privacy`) and the `[WARN]`/`[FAIL]` lines of `kb doctor`, each with its `Fix:` command. **Repair what is safe** runs `kb doctor --fix`.
+
+**Why.** The profile "no técnico" in the usability plan asks for a simple status window, and the plan says errors must name the command that fixes them. Opening a window on click, rather than running a multi-minute agent, also avoids starting a run by accident. Obsidian is already open, so the window lives there instead of in a separate app; Reor (a standalone notes app) was archived, which supports reusing the editor people already have.
+
+**How mature plugins do it.** Obsidian Git keeps its details in a Source Control view of its own, apart from its commands, and Smart Connections shows its results in a Connections view next to the note. Both keep the editor clean and put details one step away; the status window does the same with a short line in the status bar and details one click away.
+
+**Sources.** Obsidian Git features: https://publish.obsidian.md/git-doc/Features ; Smart Connections: https://github.com/brianpetro/obsidian-smart-connections ; Reor (archived 2026-03-07): https://github.com/reorproject/reor ; competitor notes in `docs/superpowers/specs/2026-12-30-positioning.md` once that document lands.
+
+**Compatibility.** No new `kb` command: the window only calls `kb status --json`, `kb doctor` and `kb doctor --fix`, which exist on macOS, Linux and Windows. If `kb doctor` prints no checks (an older vault), the window shows the rest and skips the problems list.

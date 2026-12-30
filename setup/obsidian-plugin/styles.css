@@ -44,3 +44,23 @@
   margin-top: var(--size-4-1);
   padding-left: var(--size-4-6);
 }
+.keybrain-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+.keybrain-status-ok {
+  color: var(--text-success);
+  margin-top: var(--size-4-2);
+}
+.keybrain-status-head {
+  margin-top: var(--size-4-3);
+}
+.keybrain-problems {
+  padding-left: var(--size-4-6);
+}
+.keybrain-problem-fail {
+  color: var(--text-error);
+}
