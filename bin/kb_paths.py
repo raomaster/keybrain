@@ -136,7 +136,7 @@ def import_chromadb(as_json: bool = False):
         sys.exit(1)
 
 
-def privacy(env=None) -> dict:
+def privacy(env=None, config=None) -> dict:
     """Where your notes go when KeyBrain files the inbox or answers kb ask.
 
     Search and the index always run on this computer. Filing and answering go
@@ -144,7 +144,10 @@ def privacy(env=None) -> dict:
     computer for Ollama, LM Studio or llama.cpp, the provider's servers
     otherwise.
     """
-    env = os.environ if env is None else env
+    if env is None:
+        env = os.environ
+        config = config_get if config is None else config
+    config = config or (lambda key: None)
     agent = (env.get("KB_PROCESS_AGENT") or "opencode").strip().lower()
     model = (env.get("KB_PROCESS_MODEL") or "").strip()
 
@@ -158,8 +161,13 @@ def privacy(env=None) -> dict:
             return {"local": False, "provider": provider}
         return {"local": None, "provider": None}  # the agent's own default model
 
-    ask_agent = (env.get("KB_ASK_AGENT") or agent).strip().lower()
-    ask_model = (env.get("KB_ASK_MODEL") or model).strip()
+    # kb ask reads each setting from the environment, then the config file,
+    # in this order (kb_ask.main); filing the inbox reads only the environment.
+    def ask_setting(key):
+        return env.get(key) or config(key)
+    ask_agent = (ask_setting("KB_ASK_AGENT") or ask_setting("KB_PROCESS_AGENT")
+                 or "opencode").strip().lower()
+    ask_model = (ask_setting("KB_ASK_MODEL") or ask_setting("KB_PROCESS_MODEL") or "").strip()
     process = dict(agent=agent, model=model or None, **where(agent, model))
     ask = dict(agent=ask_agent, model=ask_model or None, **where(ask_agent, ask_model))
     telemetry_off = (env.get("ORT_DISABLE_TELEMETRY") == "1"

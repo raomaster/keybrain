@@ -89,3 +89,31 @@ def test_status_json_has_privacy(tmp_path):
     data = json.loads(out.stdout)
     assert data["privacy"]["private"] is True
     assert data["privacy"]["search"] == "local"
+
+
+def test_ask_settings_saved_in_config_count(tmp_path, monkeypatch):
+    """kb ask reads the config file, so status must too (Codex review on PR 28)."""
+    off = {"ORT_DISABLE_TELEMETRY": "1", "ANONYMIZED_TELEMETRY": "False"}
+    saved = {"KB_ASK_MODEL": "anthropic/claude-sonnet-4"}
+    info = kb_paths.privacy({**off, "KB_PROCESS_MODEL": "ollama/qwen3"}, config=saved.get)
+    assert info["process"]["local"] is True
+    assert info["ask"]["provider"] == "anthropic"
+    assert info["private"] is False
+    # the environment still wins over the file, as in kb ask
+    info = kb_paths.privacy({**off, "KB_PROCESS_MODEL": "ollama/qwen3", "KB_ASK_MODEL": "ollama/qwen3"},
+                            config=saved.get)
+    assert info["private"] is True
+
+
+def test_status_reads_the_config_file(tmp_path, monkeypatch):
+    cfg = tmp_path / "cfg"
+    (cfg / "keybrain").mkdir(parents=True)
+    (cfg / "keybrain" / "config").write_text("KB_ASK_AGENT=claude\n", encoding="utf-8")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+    monkeypatch.setenv("KB_PROCESS_MODEL", "ollama/qwen3")
+    for key in ("KB_ASK_AGENT", "KB_ASK_MODEL", "KB_PROCESS_AGENT", "KB_CONFIG"):
+        monkeypatch.delenv(key, raising=False)
+    info = kb_paths.privacy()
+    assert info["ask"]["agent"] == "claude"
+    assert info["ask"]["provider"] == "anthropic"
+    assert info["private"] is False
