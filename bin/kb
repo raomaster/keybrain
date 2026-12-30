@@ -4,6 +4,7 @@
 #   kb "text or URL"       → saves to inbox as .md with timestamp
 #   kb add <file>          → copies file to inbox/
 #   kb search <query>      → search your notes (same as kb-search-semantic)
+#   kb ask <question>      → answer from your notes, citing them
 #   kb index               → update the search index (same as kb-index)
 #   kb help                → every command
 #   kb init                → guided setup (vault, processing agent and model)
@@ -179,6 +180,7 @@ usage_short() {
     echo "  kb \"texto o URL\"     guardar en el inbox"
     echo "  kb add <archivo>     copiar un archivo al inbox"
     echo "  kb search <consulta> buscar en tus notas"
+    echo "  kb ask <pregunta>    responder con tus notas, citándolas"
     echo "  kb process           procesar el inbox ahora"
     echo "  kb status            ver el estado"
     echo "  kb doctor            revisar la instalación"
@@ -190,6 +192,7 @@ usage_short() {
     echo "  kb \"text or URL\"     save to inbox"
     echo "  kb add <file>        copy a file to inbox"
     echo "  kb search <query>    search your notes"
+    echo "  kb ask <question>    answer from your notes, with sources"
     echo "  kb process           process inbox now"
     echo "  kb status            vault status"
     echo "  kb doctor            check installation health"
@@ -209,6 +212,7 @@ Lo de todos los días
   kb "texto o URL"        guardar en el inbox
   kb add <archivo>        copiar un archivo al inbox
   kb search <consulta>    buscar en tus notas (--json, --max-tokens N, --hybrid)
+  kb ask <pregunta>       responder con tus notas y citarlas (--json, --sources-only)
   kb get-note <ruta>      mostrar una nota (--max-tokens N, --json)
   kb process              procesar el inbox ahora (--here: aunque lo procese otro equipo)
   kb status               estado del vault (--json para agentes)
@@ -238,6 +242,7 @@ Every day
   kb "text or URL"        save to inbox
   kb add <file>           copy a file to inbox
   kb search <query>       search your notes (--json, --max-tokens N, --hybrid)
+  kb ask <question>       answer from your notes, citing them (--json, --sources-only)
   kb get-note <path>      print a note (--max-tokens N, --json)
   kb process              process inbox now (--here: even if another computer processes it)
   kb status               vault status (--json for agents)
@@ -375,6 +380,17 @@ case "${1:-}" in
     fi
     echo "Processing inbox..."
     "$VAULT/bin/process-inbox.sh"
+    ;;
+
+  ask)
+    shift
+    require_vault
+    require_script kb_ask.py
+    if [ $# -eq 0 ]; then
+      echo "Usage: kb ask <question>   (kb ask --help for options)" >&2
+      exit 1
+    fi
+    KB_VAULT="$VAULT" exec "$(kb_python)" "$VAULT/bin/kb_ask.py" "$@"
     ;;
 
   search)

@@ -52,6 +52,12 @@ switch ($Command) {
     "index" {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-index.py" @KbArgs
     }
+    "ask" {
+        if (-not $ArgText) { Write-Host "Usage: kb ask <question>"; exit 1 }
+        $env:KB_VAULT = $VAULT
+        & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_ask.py" @KbArgs
+        exit $LASTEXITCODE
+    }
     "search" {
         if (-not $ArgText) { Write-Host "Usage: kb search <query>"; exit 1 }
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb-search-semantic.py" @KbArgs
