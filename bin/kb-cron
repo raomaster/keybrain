@@ -5,6 +5,12 @@ set -euo pipefail
 
 VAULT="${KB_VAULT:-$HOME/Knowledge}"
 ACTION="${1:-status}"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+if [ -f "$LIB" ]; then
+  # shellcheck source=kb-lib.sh
+  . "$LIB"
+  kb_load_config
+fi
 [ $# -gt 0 ] && shift
 
 PROCESS_SCHEDULE="*/15 * * * *"
@@ -39,6 +45,9 @@ Options:
   --no-dream
 
 Notes:
+  Cron logs go to this computer's KeyBrain state folder, not the vault.
+  KB_VENV and KB_CHROMADB are added to the inbox job when they are set, so
+  cron uses the same environment and index as your terminal.
   kb-dream is deterministic and does not call an LLM. Model settings apply to
   process-inbox.sh through KB_PROCESS_MODEL and related variables.
 EOF
@@ -78,17 +87,31 @@ process_env() {
   [ -n "$PROCESS_VARIANT" ] && parts+=("KB_PROCESS_VARIANT=$(quote "$PROCESS_VARIANT")")
   [ -n "$PROCESS_EFFORT" ] && parts+=("KB_PROCESS_EFFORT=$(quote "$PROCESS_EFFORT")")
   [ -n "$PROCESS_MAX_BUDGET_USD" ] && parts+=("KB_PROCESS_MAX_BUDGET_USD=$(quote "$PROCESS_MAX_BUDGET_USD")")
+  [ -n "${KB_VENV:-}" ] && parts+=("KB_VENV=$(quote "$KB_VENV")")
+  [ -n "${KB_CHROMADB:-}" ] && parts+=("KB_CHROMADB=$(quote "$KB_CHROMADB")")
   printf "%s " "${parts[@]}"
 }
 
+# log_dir → where cron writes its logs: this computer's state folder, or the
+# vault's logs/ when that folder can't be created.
+log_dir() {
+  if declare -F kb_state_or_legacy >/dev/null; then
+    kb_state_or_legacy "$VAULT"
+  else
+    printf '%s/logs' "$VAULT"
+  fi
+}
+
 render_cron() {
+  local logs
+  logs=$(log_dir)
   echo "# BEGIN KEYBRAIN CRON"
   if [ "$ENABLE_PROCESS" = true ]; then
     printf "%s %s%s >> %s 2>&1\n" \
       "$PROCESS_SCHEDULE" \
       "$(process_env)" \
       "$(quote "$VAULT/bin/process-inbox.sh")" \
-      "$(quote "$VAULT/logs/cron-process.log")"
+      "$(quote "$logs/cron-process.log")"
   fi
   if [ "$ENABLE_DREAM" = true ]; then
     printf "%s KB_VAULT=%s %s --days %s >> %s 2>&1\n" \
@@ -96,7 +119,7 @@ render_cron() {
       "$(quote "$VAULT")" \
       "$(quote "$VAULT/bin/kb-dream")" \
       "$DREAM_DAYS" \
-      "$(quote "$VAULT/logs/cron-dream.log")"
+      "$(quote "$logs/cron-dream.log")"
   fi
   echo "# END KEYBRAIN CRON"
 }

@@ -82,7 +82,11 @@ foreach ($kb in @("$vault\bin\kb.ps1", $generatedPath)) {
     "done" | Out-File "$vault\inbox\.archive\run1\old.md"
     $out = & $Shell -NoProfile -File $kb status 2>&1 | Out-String
     Check "$label status counts 1 (archive skipped)" { $out -match "Inbox: 1 pending" }
-    Remove-Item -Recurse -Force "$vault\inbox\.archive"
+    # With Git Bash, kb.ps1 first moves those copies to %LOCALAPPDATA%\KeyBrain\vaults\<id>.
+    if (Get-Command bash -ErrorAction SilentlyContinue) {
+        Check "$label moves old inbox copies out of the vault" { -not (Test-Path "$vault\inbox\.archive\run1") }
+    }
+    if (Test-Path "$vault\inbox\.archive") { Remove-Item -Recurse -Force "$vault\inbox\.archive" }
 
     $out = & $Shell -NoProfile -File $kb status --json 2>&1 | Out-String
     Check "$label status --json" {

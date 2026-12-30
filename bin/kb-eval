@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 VAULT="${KB_VAULT:-$HOME/Knowledge}"
+# KB_VENV and KB_CHROMADB from ~/.config/keybrain/config when not set here.
+_kb_lib="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+# shellcheck source=kb-lib.sh
+[ -f "$_kb_lib" ] && . "$_kb_lib" && kb_load_config
 VENV="${KB_VENV:-$VAULT/.venv}"
 PYTHON="$VENV/bin/python3"
 [ ! -f "$PYTHON" ] && PYTHON="$VENV/Scripts/python.exe"

@@ -10,7 +10,7 @@ I want to install KeyBrain, an AI-powered personal knowledge base.
 Please do the following:
 
 1. Clone the KeyBrain repository:
-   git clone https://github.com/your-org/keybrain.git /tmp/keybrain-install
+   git clone https://github.com/raomaster/keybrain.git /tmp/keybrain-install
 
 2. Run the installer:
    bash /tmp/keybrain-install/setup/install.sh

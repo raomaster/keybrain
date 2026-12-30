@@ -67,6 +67,12 @@ else
 fi
 # Scripts started from here use the same vault.
 export KB_VAULT="$VAULT"
+# KB_VENV and KB_CHROMADB from ~/.config/keybrain/config when not set here.
+if [ -f "$VAULT/bin/kb-lib.sh" ]; then
+  # shellcheck source=kb-lib.sh
+  . "$VAULT/bin/kb-lib.sh"
+  kb_load_config
+fi
 
 # Stop with a clear message instead of writing into a folder that isn't a vault.
 require_vault() {
@@ -169,6 +175,23 @@ if [ "${1:-}" = "init" ]; then
     esac
   done
 fi
+
+# Move what older versions kept in the vault (backups, logs, inbox copies) to
+# this computer's state folder. From a terminal it also saves KB_VENV and
+# KB_CHROMADB for cron and points KeyBrain's crontab lines at the new logs.
+# kb doctor only looks, so it doesn't move anything.
+case "${1:-}" in
+  doctor|-h|--help|"") ;;
+  *)
+    if [ "$VAULT_SOURCE" != "none found" ] && [ -f "$VAULT/bin/kb-migrate" ]; then
+      if [ -t 0 ] && [ -t 2 ]; then
+        bash "$VAULT/bin/kb-migrate" --interactive || true
+      else
+        bash "$VAULT/bin/kb-migrate" || true
+      fi
+    fi
+    ;;
+esac
 
 case "${1:-}" in
   update|update-skills|doctor|"") ;;

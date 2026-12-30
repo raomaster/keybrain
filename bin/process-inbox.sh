@@ -12,8 +12,9 @@
 #   KB_PROCESS_VARIANT=minimal|low|high|max  OpenCode model variant (optional)
 #   KB_PROCESS_EFFORT=low|medium|high|xhigh|max  Claude Code effort (optional)
 #   KB_PROCESS_MAX_BUDGET_USD=0.25  Claude Code print-mode budget cap (optional)
-#   KB_PROCESS_ARCHIVE=true  copy the inbox files to inbox/.archive/<timestamp>/
-#                         before the agent runs (default; false turns it off)
+#   KB_PROCESS_ARCHIVE=true  copy the inbox files to inbox-archive/<timestamp>/
+#                         in this computer's state folder before the agent runs
+#                         (default; false turns it off)
 #   KB_AUTO_COMMIT=true   commit changes locally after processing
 #   KB_AUTO_PUSH=true     also push to remote (requires KB_AUTO_COMMIT=true)
 #   KB_PROCESS_PROFILE=full|safe  agent permissions (default: full, same as before)
@@ -21,9 +22,15 @@
 #             files from inbox/ itself (behavior of every earlier version)
 #       safe  no shell, no web access, no files outside the vault; the agent
 #             only reads and writes notes, and this script archives the
-#             processed inbox files in logs/inbox-processed/ instead of deleting
+#             processed inbox files in inbox-processed/ of the state folder
+#             instead of deleting them
 #   KB_OPENCODE_PERMISSION_FLAG  override the OpenCode auto-approve flag that is
 #       detected from `opencode run --help` (set it empty to pass no flag)
+#
+# Logs, the lock and the copies of inbox files live in this computer's state
+# folder, ~/.local/share/keybrain/vaults/<id>/ (see bin/kb-lib.sh), not in the
+# vault. KB_VENV and KB_CHROMADB also come from ~/.config/keybrain/config, so
+# cron uses the same as your terminal.
 
 set -euo pipefail
 
@@ -68,8 +75,19 @@ if [ ! -d "$VAULT/inbox" ]; then
   exit 1
 fi
 export KB_VAULT="$VAULT"
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+STATE="$VAULT/logs"
+if [ -f "$LIB" ]; then
+  # Move what older versions kept in the vault first, so this run already
+  # writes to the new places. It waits while another inbox run is working.
+  [ -f "$(dirname "$LIB")/kb-migrate" ] && bash "$(dirname "$LIB")/kb-migrate" || true
+  # shellcheck source=kb-lib.sh
+  . "$LIB"
+  kb_load_config
+  STATE=$(kb_state_or_legacy "$VAULT")
+fi
 VENV="${KB_VENV:-$VAULT/.venv}"
-LOG="$VAULT/logs/process.log"
+LOG="$STATE/process.log"
 KB_PROCESS_AGENT="${KB_PROCESS_AGENT:-opencode}"
 OPENCODE_BIN="${OPENCODE_BIN:-$(command -v opencode 2>/dev/null || echo "$HOME/.opencode/bin/opencode")}"
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude 2>/dev/null || echo "$HOME/.local/bin/claude")}"
@@ -81,7 +99,9 @@ KB_PROCESS_ARCHIVE="${KB_PROCESS_ARCHIVE:-true}"
 KB_AUTO_COMMIT="${KB_AUTO_COMMIT:-false}"
 KB_AUTO_PUSH="${KB_AUTO_PUSH:-false}"
 KB_PROCESS_PROFILE="${KB_PROCESS_PROFILE:-full}"
-LOCK_DIR="$VAULT/logs/.process-inbox.lock"
+LOCK_DIR="$STATE/.process-inbox.lock"
+# Where KeyBrain 0.5.x kept the lock: a run of that version may still be working.
+LEGACY_LOCK_DIR="$VAULT/logs/.process-inbox.lock"
 PROCESS_PROMPT="Process the active files in inbox/ following exactly the instructions in CLAUDE.md. Ignore .gitkeep and inbox/.archive/. For each active file: classify it, create the destination file with correct frontmatter and full content, update wiki/_index.md, and delete only the active source file from inbox/ (leave .gitkeep and inbox/.archive/ intact). When done, report what you processed and where each file was placed."
 
 log() {
@@ -91,7 +111,7 @@ log() {
 SAFE_PROCESS_PROMPT="Process the files in inbox/ following the instructions in CLAUDE.md, including the section on untrusted content. Ignore .gitkeep and inbox/.archive/. For each file: classify it, create the destination file with correct frontmatter and full content, and update wiki/_index.md. You have no shell and no web access in this run: do NOT delete files from inbox/ (the processing script archives them after you finish), and if a file only contains a URL, create the note from the URL and the text you have, set status: raw, and add the tag needs-fetch. When done, report what you processed and where each file was placed."
 
 # Ensure log dir exists
-mkdir -p "$VAULT/logs"
+mkdir -p "$STATE"
 
 # After an update, refresh the agents' skills once for the new version, also
 # when an older `kb update` did the update and nobody has run `kb` since.
@@ -112,6 +132,10 @@ esac
 # mkdir is atomic on every platform KeyBrain supports (flock is not on macOS).
 acquire_lock() {
   local pid
+  if [ "$LEGACY_LOCK_DIR" != "$LOCK_DIR" ] && declare -F kb_lock_busy >/dev/null \
+     && kb_lock_busy "$LEGACY_LOCK_DIR"; then
+    return 1
+  fi
   if mkdir "$LOCK_DIR" 2>/dev/null; then
     echo $$ > "$LOCK_DIR/pid"
     return 0
@@ -192,7 +216,11 @@ log "Processing $FILE_COUNT file(s) in inbox with $KB_PROCESS_AGENT..."
 # Keep a copy of every inbox file before the agent touches it, so a file the
 # agent deletes or rewrites by mistake can still be recovered.
 if [ "$KB_PROCESS_ARCHIVE" = "true" ]; then
-  ARCHIVE_COPY_BASE="$VAULT/inbox/.archive/$(date '+%Y%m%d-%H%M%S')"
+  if [ "$STATE" = "$VAULT/logs" ]; then
+    ARCHIVE_COPY_BASE="$VAULT/inbox/.archive/$(date '+%Y%m%d-%H%M%S')"
+  else
+    ARCHIVE_COPY_BASE="$STATE/inbox-archive/$(date '+%Y%m%d-%H%M%S')"
+  fi
   ARCHIVE_COPY_DIR="$ARCHIVE_COPY_BASE"
   n=1
   while [ -e "$ARCHIVE_COPY_DIR" ]; do ARCHIVE_COPY_DIR="$ARCHIVE_COPY_BASE-$n"; n=$((n + 1)); done
@@ -204,7 +232,7 @@ if [ "$KB_PROCESS_ARCHIVE" = "true" ]; then
     cp -p "$f" "$ARCHIVE_COPY_DIR/$rel"
     COPIED=$((COPIED + 1))
   done
-  [ "$COPIED" -gt 0 ] && log "Copied $COPIED inbox file(s) to ${ARCHIVE_COPY_DIR#"$VAULT/"} before processing"
+  [ "$COPIED" -gt 0 ] && log "Copied $COPIED inbox file(s) to ${ARCHIVE_COPY_DIR#"$VAULT/"}/ before processing"
 else
   log "Inbox copy before processing turned off (KB_PROCESS_ARCHIVE=$KB_PROCESS_ARCHIVE)"
 fi
@@ -269,7 +297,7 @@ log "$KB_PROCESS_AGENT processing complete."
 # Safe profile: the agent can't delete, so move what it processed out of inbox/.
 # Archived, not deleted, so a file the agent skipped can still be recovered.
 if [ "$KB_PROCESS_PROFILE" = "safe" ]; then
-  ARCHIVE_DIR="$VAULT/logs/inbox-processed/$(date '+%Y%m%d-%H%M%S')"
+  ARCHIVE_DIR="$STATE/inbox-processed/$(date '+%Y%m%d-%H%M%S')"
   ARCHIVED=0
   for f in ${INBOX_FILES[@]+"${INBOX_FILES[@]}"}; do
     [ -f "$f" ] || continue

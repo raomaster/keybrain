@@ -19,6 +19,11 @@ if (-not $env:KB_PROCESS_AGENT) {
     if (Get-Command opencode -ErrorAction SilentlyContinue) { $env:KB_PROCESS_AGENT = "opencode" }
     elseif (Get-Command claude -ErrorAction SilentlyContinue) { $env:KB_PROCESS_AGENT = "claude" }
 }
+# Move what older versions kept in the vault (backups, logs, inbox copies) to
+# this computer's state folder, %LOCALAPPDATA%\KeyBrain\vaults\<id>.
+if (((Test-Path "$VAULT\logs") -or (Test-Path "$VAULT\inbox\.archive")) -and (Get-Command bash -ErrorAction SilentlyContinue)) {
+    bash "$VAULT\bin\kb-migrate"
+}
 $INBOX = "$VAULT\inbox"
 $TIMESTAMP = Get-Date -Format "yyyyMMdd-HHmmss"
 $ArgText = ($KbArgs -join " ").Trim()

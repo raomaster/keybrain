@@ -7,17 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+Backward compatible: `kb update` is still all you need, from 0.5.1, 0.5.0 or 0.4.1.
+
+### Upgrade notes
+- Updating never touches your notes. After the update, KeyBrain moves its own backups, logs and inbox copies out of the vault by itself (see Changed). Each one is copied, compared and only then removed from the vault; `migration.log` in the new folder says what moved.
+- The first `kb` command you run in a terminal after updating also points KeyBrain's own crontab lines at the new log folder, shows each line before and after, and keeps a copy of the old crontab. Other crontab lines are left as they are.
+- If you go back to 0.5.x with `kb update --to 0.5.1`, it keeps working: it writes its backups and logs in the vault again, as before.
+
 ### Added
+- `~/.config/keybrain/config`: `KB_VENV` and `KB_CHROMADB` for this computer, as `KEY=value` lines, so cron, agents and new terminals use the same venv and index as your shell. The installer writes it, and `kb` adds what your terminal sets and the file doesn't have yet. It never changes a saved value, and environment variables always win.
+- `kb doctor` shows this computer's state folder, anything an older version left in the vault, and warns when a copy of the vault on the same computer shares its id. It changes nothing.
 - `kb status --json`: the vault status as JSON for agents (version, vault, pending inbox, archived inbox runs, last commit, search index, processing agent). Plain `kb status` is unchanged.
 - `kb get-note <path>`: prints one note of the vault, with `--max-tokens N` to cut it to a budget and `--json` for path, title, size and content. It reads only `.md` files inside the vault. The logic lives in `bin/kb_cli.py` (standard library only).
 - `kb doctor --fix`: before checking, creates missing vault folders and an empty `wiki/_index.md`, and makes KeyBrain's own commands executable again. It never deletes, overwrites or moves a file, and never touches crontab, git or the search index. Plain `kb doctor` still changes nothing.
-- `kb init`: guided setup for an installed vault. It asks which vault to use, which agent processes the inbox and with which model, lists every change and saves only after you confirm. It can add an example note to the inbox and process it. The agent and model are written to the KeyBrain lines of the shell profile (a copy goes to `logs/init-backup/`); notes are never touched. `kb init --agent ... --model ... --yes` works without questions. `kb init` with words after it is still saved as a note.
+- `kb init`: guided setup for an installed vault. It asks which vault to use, which agent processes the inbox and with which model, lists every change and saves only after you confirm. It can add an example note to the inbox and process it. The agent and model are written to the KeyBrain lines of the shell profile (a copy goes to `init-backup/` of the state folder); notes are never touched. `kb init --agent ... --model ... --yes` works without questions. `kb init` with words after it is still saved as a note.
 - Hermes memory provider (off by default): before each message, Hermes can receive the most relevant notes of the vault, within a token budget. It only reads the vault. `kb hermes-memory on` explains the costs, asks, and then selects it in Hermes; `kb hermes-memory off` gives Hermes back its previous memory provider. `KB_HERMES_MEMORY=on|off` overrides the switch. The installer asks about it; `kb update` only copies its files where the Hermes skill is installed and never turns it on.
 - Verified updates: every published release gets `keybrain-<version>.tar.gz`, `SHA256SUMS` and a GitHub build provenance attestation, added by a workflow (no keys to manage, nothing to do by hand). `kb update` checks the package against `SHA256SUMS` and changes nothing on a mismatch. Releases without checksums (0.5.1 and older) update as before. `KB_UPDATE_REQUIRE_CHECKSUM=true` refuses unchecked releases, and `KB_UPDATE_REQUIRE_ATTESTATION=true` also requires `gh attestation verify` to pass.
 - `SECURITY.md`: how to report a security problem and the threat model (untrusted inbox content, agent permissions, updates, installer).
 - `kb update --to <version>` installs a given release, also an older one, with the same checks and backup as a normal update. Updates made by KeyBrain older than 0.5.0 keep no copy of the old files, and none can be made afterwards because those files are already gone, so this is how to go back from them. `kb update --rollback` without a backup now says so and suggests the version from the vault's last git commit when there is one.
 
 ### Fixed
+- `kb-import-chatgpt` ignored `KB_CHROMADB` and always wrote to `.chromadb` in the vault. All scripts now find the index the same way.
 - `setup/install.ps1` didn't run in Windows PowerShell 5.1: without a BOM, 5.1 reads the file as ANSI and its dashes and box characters broke the script. It is plain ASCII now (the generated `kb.ps1` prints `->` instead of an arrow).
 - `kb get-note` showed a stray character, or failed, for notes saved by Windows PowerShell 5.1 (they start with a BOM) and when the console couldn't hold a character of the note.
 - `kb update` stopped without a message when the vault had no `inbox/` folder.
@@ -26,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb update-skills` (and the automatic refresh after an update) also refreshes the KeyBrain skills that 0.3.x copied to `~/.claude/commands/kb-*/skill.md`. Before, they kept their 0.3.x content after any update. Only copies that are KeyBrain's are touched, and they are backed up first.
 
 ### Changed
+- Backups, logs and safety copies now live outside the vault, in this computer's state folder: `~/.local/share/keybrain/vaults/<id>/` (`%LOCALAPPDATA%\KeyBrain\vaults\<id>\` on Windows). That covers `update-backup/`, `skills-backup/`, `init-backup/`, `inbox-processed/`, the inbox copies (`inbox-archive/`, before `inbox/.archive/`), `skills-version`, `process.log`, the cron logs and the inbox lock. They were synced to every computer and shown in Obsidian; now each computer keeps its own. The vault id is saved in `.keybrain/id`. `kb update --rollback` also finds backups made by 0.5.x in `logs/update-backup/`. `KB_MIGRATE=false` turns the move off and `KB_MIGRATE_CRONTAB=false` leaves the crontab alone. Decision and sources: `docs/superpowers/specs/2026-12-16-state-outside-vault-design.md`.
+- `kb cron print` and `kb cron install` write the logs to the state folder and add `KB_VENV` and `KB_CHROMADB` to the inbox job when they are set.
 - CI on Windows: a smoke test runs `bin/kb.ps1` and the `kb.ps1` that the installer writes, under PowerShell 7 and Windows PowerShell 5.1, plus PSScriptAnalyzer. It never runs the installer itself.
 - Security workflow: gitleaks scans the whole git history for leaked secrets, and pip-audit checks `requirements.txt`. The audit fails CI only when a fixed version exists; advisories with no fix yet show as warnings. It also runs weekly.
 - CI: a lint job runs ruff and ShellCheck, actions are pinned to commits, the workflow token is read-only, and Dependabot checks actions and pip dependencies monthly.

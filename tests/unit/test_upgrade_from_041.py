@@ -66,7 +66,7 @@ def test_windows_wrapper_comes_back_after_041_update(tmp_path):
     assert "Split-Path -Parent $PSScriptRoot" in text  # finds the vault without the installer
 
 
-def test_first_kb_command_after_041_update_refreshes_skills_once(tmp_path):
+def test_first_kb_command_after_041_update_refreshes_skills_once(tmp_path, kb_state):
     vault = old_041_vault(tmp_path)
     home = tmp_path / "home"
     skill = installed_skill(home)
@@ -80,7 +80,7 @@ def test_first_kb_command_after_041_update_refreshes_skills_once(tmp_path):
     assert "updating the skills in your agents once" in first.stderr
     assert "skills" not in first.stdout.lower()  # normal output stays clean
     version = (REPO_ROOT / "VERSION").read_text().strip()
-    assert (vault / "logs" / "skills-version").read_text().strip() == version
+    assert (kb_state(vault) / "skills-version").read_text().strip() == version
 
     skill.write_text("old KeyBrain skill, uses kb-search-semantic\n")
     second = subprocess.run(["bash", str(vault / "bin" / "kb"), "status"],
@@ -89,7 +89,7 @@ def test_first_kb_command_after_041_update_refreshes_skills_once(tmp_path):
     assert skill.read_text().startswith("old KeyBrain skill")  # only once per version
 
 
-def test_inbox_job_refreshes_skills_when_nobody_ran_kb(tmp_path):
+def test_inbox_job_refreshes_skills_when_nobody_ran_kb(tmp_path, kb_state):
     vault = old_041_vault(tmp_path)
     home = tmp_path / "home"
     skill = installed_skill(home)
@@ -98,7 +98,7 @@ def test_inbox_job_refreshes_skills_when_nobody_ran_kb(tmp_path):
                             capture_output=True, text=True, env=env_for(vault, home))
     assert result.returncode == 0, result.stderr
     assert skill.read_text() == (REPO_ROOT / "setup/skills/keybrain/SKILL.md").read_text()
-    log = (vault / "logs" / "process.log").read_text()
+    log = (kb_state(vault) / "process.log").read_text()
     assert "updating the skills in your agents once" in log
 
 
@@ -113,6 +113,7 @@ def test_skill_refresh_can_be_turned_off(tmp_path):
     assert result.returncode == 0
     assert skill.read_text().startswith("old KeyBrain skill")
     assert not (vault / "logs" / "skills-version").exists()
+    assert not list(vault.parent.rglob("skills-version"))
 
 
 def test_vault_without_version_file_is_left_alone(tmp_path):

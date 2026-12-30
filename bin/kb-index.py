@@ -26,10 +26,15 @@ except ImportError:  # optional multilingual model
     kb_embed = None
 
 VAULT = Path(os.environ.get("KB_VAULT", str(Path.home() / "Knowledge")))
-DB_PATH = Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb")))
+try:
+    import kb_paths
+except ImportError:  # pragma: no cover - only if bin/ is incomplete
+    kb_paths = None
+DB_PATH = (kb_paths.chromadb_path(VAULT) if kb_paths
+           else Path(os.environ.get("KB_CHROMADB", str(VAULT / ".chromadb"))))
 STATE_FILE = DB_PATH / "index_state.json"
 
-SKIP_DIRS = {".git", ".obsidian", ".venv", ".chromadb", "logs", "bin", "setup", "templates"}
+SKIP_DIRS = {".git", ".obsidian", ".venv", ".chromadb", ".keybrain", "logs", "bin", "setup", "templates"}
 SKIP_FILES = {"INSTALL-PROMPT.md"}
 EXCLUDED_PATHS = {"memory", "MEMORY.md"}
 # Safety copies kept by kb process; the processed notes are indexed instead.

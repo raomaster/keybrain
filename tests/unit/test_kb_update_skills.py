@@ -1,7 +1,10 @@
 """kb-update-skills refreshes only KeyBrain skills that are already installed."""
 import os
+import shutil
 import subprocess
 from pathlib import Path
+
+from conftest import state_dir
 
 REPO_ROOT = Path(__file__).parent.parent.parent
 
@@ -17,7 +20,8 @@ def run(home, *args):
             capture_output=True, text=True, env=env,
         )
     finally:
-        # The refresh records the version it ran for; keep the checkout clean.
+        # The refresh records the version it ran for in the (per-test) state
+        # folder; the vault id it creates must not stay in the checkout.
         (REPO_ROOT / "logs" / "skills-version").unlink(missing_ok=True)
 
 
@@ -26,10 +30,12 @@ def install_old(path, text="old KeyBrain skill, uses kb-search-semantic"):
     path.write_text(text)
 
 
+def backups_dir():
+    return state_dir(REPO_ROOT) / "skills-backup"
+
+
 def cleanup_backups():
-    backups = REPO_ROOT / "logs" / "skills-backup"
-    if backups.exists():
-        subprocess.run(["rm", "-rf", str(backups)], check=True)
+    shutil.rmtree(backups_dir(), ignore_errors=True)
 
 
 def test_updates_installed_universal_skill_and_keeps_backup(tmp_path):
@@ -41,7 +47,7 @@ def test_updates_installed_universal_skill_and_keeps_backup(tmp_path):
         assert result.returncode == 0, result.stderr
         assert skill.read_text() == (REPO_ROOT / "setup/skills/keybrain/SKILL.md").read_text()
         assert "Updated 1 skill(s)" in result.stdout
-        backups = list((REPO_ROOT / "logs/skills-backup").rglob("SKILL.md"))
+        backups = list(backups_dir().rglob("SKILL.md"))
         assert any(b.read_text().startswith("old KeyBrain skill") for b in backups)
     finally:
         cleanup_backups()
@@ -159,7 +165,7 @@ def test_refreshes_older_hermes_memory_provider_with_backup(tmp_path):
         result = run(home)
         assert result.returncode == 0, result.stderr
         assert (plugin / "__init__.py").read_text() == (PROVIDER_SRC / "__init__.py").read_text()
-        backups = list((REPO_ROOT / "logs/skills-backup").rglob("hermes-plugins/keybrain/__init__.py"))
+        backups = list(backups_dir().rglob("hermes-plugins/keybrain/__init__.py"))
         assert any("old" in b.read_text() for b in backups)
     finally:
         cleanup_backups()
