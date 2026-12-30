@@ -184,3 +184,59 @@ def test_doctor_warns_about_a_copied_vault(tmp_path):
     env["KB_VAULT"] = str(vault)
     r = subprocess.run(["bash", str(vault / "bin" / "kb-doctor")], capture_output=True, text=True, env=env)
     assert "looks like a copy of this vault" in r.stdout
+
+
+def test_waits_while_another_migration_is_working(tmp_path, kb_state):
+    vault = make_vault(tmp_path)
+    (vault / "logs" / "update-backup" / "a").mkdir(parents=True)
+    (vault / "logs" / "process.log").write_text("x\n")
+    assert run(vault).returncode == 0  # creates the id and the state folder
+    state = kb_state(vault)
+    (vault / "logs" / "update-backup" / "b").mkdir(parents=True)
+    lock = state / ".migrate.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{os.getpid()}\n")  # a live process holds it
+    assert run(vault).returncode == 0
+    assert (vault / "logs" / "update-backup" / "b").is_dir()
+    assert lock.is_dir()
+    # A lock left by a process that is gone does not block the next run.
+    (lock / "pid").write_text("999999\n")
+    assert run(vault).returncode == 0
+    assert (state / "update-backup" / "b").is_dir()
+    assert not lock.exists()
+
+
+def test_parallel_migrations_lose_nothing(tmp_path, kb_state):
+    vault = make_vault(tmp_path)
+    for i in range(30):
+        d = vault / "logs" / "update-backup" / f"2026120{i:02d}"
+        d.mkdir(parents=True)
+        (d / "VERSION").write_text(f"{i}\n")
+    env = os.environ.copy()
+    env["KB_VAULT"] = str(vault)
+    procs = [subprocess.Popen(["bash", str(MIGRATE)], env=env) for _ in range(4)]
+    for p in procs:
+        assert p.wait() == 0
+    assert run(vault).returncode == 0
+    state = kb_state(vault)
+    got = sorted((d / "VERSION").read_text() for d in (state / "update-backup").iterdir())
+    assert got == sorted(f"{i}\n" for i in range(30))
+
+
+def test_unreadable_log_stays_in_the_vault(tmp_path, kb_state):
+    if os.geteuid() == 0:
+        import pytest
+        pytest.skip("root can read any file")
+    vault = make_vault(tmp_path)
+    log = vault / "logs" / "process.log"
+    log.parent.mkdir()
+    log.write_text("old lines\n")
+    log.chmod(0)
+    try:
+        assert run(vault).returncode == 0
+        assert log.exists()
+        state = kb_state(vault)
+        assert not (state / "process.log").exists() or (state / "process.log").read_text() == ""
+    finally:
+        log.chmod(0o644)
+    assert log.read_text() == "old lines\n"

@@ -15,8 +15,8 @@
 # runs after an update made by an older `kb update`. Each entry is copied,
 # compared with the original, and only then removed from the vault; if
 # anything fails, the original stays where it was and the next run tries
-# again. Notes are never touched. While an inbox run is working, it waits for
-# the next call. Safe to run again: with nothing left to move it does nothing.
+# again. Notes are never touched. While an inbox run or another migration is
+# working, it waits for the next call. Safe to run again: with nothing left to move it does nothing.
 #
 #   kb-migrate                 move files (any caller, also cron)
 #   kb-migrate --interactive   also, from your terminal only: save KB_VENV and
@@ -127,7 +127,8 @@ move_log() {
   [ -f "$from" ] || return 0
   to="$STATE/$name"
   tmp="$to.migrate.$$"
-  if { cat "$from"; if [ -f "$to" ]; then cat "$to"; fi; } > "$tmp" 2>/dev/null \
+  # Both reads must succeed, or the original stays where it was.
+  if { cat "$from" && { [ ! -f "$to" ] || cat "$to"; }; } > "$tmp" 2>/dev/null \
      && mv -f "$tmp" "$to" 2>/dev/null; then
     rm -f "$from"
     say "moved logs/$name to $to"
@@ -281,6 +282,20 @@ if ! STATE=$(kb_state_dir "$VAULT") || [ -z "$STATE" ]; then
   fi
   exit 0
 fi
+
+# One migration at a time for this vault on this computer (cron and a terminal
+# may start one together): another run that is working means this one skips.
+MIGRATE_LOCK="$STATE/.migrate.lock"
+take_migrate_lock() {
+  if ! mkdir "$MIGRATE_LOCK" 2>/dev/null; then
+    kb_lock_busy "$MIGRATE_LOCK" && return 1
+    rm -rf "$MIGRATE_LOCK"
+    mkdir "$MIGRATE_LOCK" 2>/dev/null || return 1
+  fi
+  echo "$$" > "$MIGRATE_LOCK/pid"
+  trap 'rm -rf "$MIGRATE_LOCK"' EXIT
+}
+take_migrate_lock || exit 0
 
 if legacy_things_left; then
   move_files
