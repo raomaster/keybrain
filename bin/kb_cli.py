@@ -94,7 +94,20 @@ def status_data(vault: Path = None) -> dict:
         "privacy": kb_paths.privacy() if kb_paths else None,
         "state_dir": str(state) if state else None,
         "review": review_data(vault),
+        "read_only": kb_paths.read_only() if kb_paths else False,
+        "policy": policy_data(vault),
     }
+
+
+def policy_data(vault: Path):
+    """The vault's team rules (kb policy), or None without kb_policy.py."""
+    try:
+        import kb_policy
+    except ImportError:
+        return None
+    rules = kb_policy.load(vault)
+    return {k: rules[k] for k in ("exists", "local_only", "allowed_models",
+                                  "denied_models", "review")}
 
 
 def review_data(vault: Path):
@@ -229,8 +242,49 @@ def main(argv=None) -> int:
     get.add_argument("--json", action="store_true", help="print path, title, tokens and content as JSON")
     get.set_defaults(func=cmd_get_note)
 
+    ro = sub.add_parser("read-only", help="this computer only reads the vault (on | off | status)")
+    ro.add_argument("state", nargs="?", choices=("on", "off", "status"), default="status")
+    ro.add_argument("--lang", choices=("en", "es"), default="en")
+    ro.set_defaults(func=cmd_read_only)
+
     args = parser.parse_args(argv)
     return args.func(args)
+
+
+READ_ONLY_TEXT = {
+    "en": {
+        "on": ("This computer only reads the vault now: kb \"text\", kb add and kb process stop "
+               "with a message, and agents get no save tool."),
+        "off": "This computer can save to the vault again.",
+        "is_on": "Read only: on. Saving, adding and processing are off on this computer. Turn it off with: kb read-only off",
+        "is_off": "Read only: off. Turn it on with: kb read-only on",
+        "agents": "Agents you connected before keep their settings. Run kb connect again to change them.",
+        "env": "KB_READ_ONLY is set in your shell, and it wins over this setting.",
+    },
+    "es": {
+        "on": ("Este equipo ahora solo lee el vault: kb \"texto\", kb add y kb process se detienen "
+               "con un aviso, y los agentes no tienen la herramienta de guardar."),
+        "off": "Este equipo puede volver a guardar en el vault.",
+        "is_on": "Solo lectura: activado. Guardar, agregar y procesar están apagados en este equipo. Apágalo con: kb read-only off",
+        "is_off": "Solo lectura: apagado. Actívalo con: kb read-only on",
+        "agents": "Los agentes que ya conectaste mantienen su configuración. Corre kb connect de nuevo para cambiarla.",
+        "env": "KB_READ_ONLY está definido en tu terminal y manda sobre esta configuración.",
+    },
+}
+
+
+def cmd_read_only(args) -> int:
+    t = READ_ONLY_TEXT[args.lang]
+    if args.state == "status":
+        print(t["is_on"] if kb_paths.read_only() else t["is_off"])
+        return 0
+    path = kb_paths.config_set("KB_READ_ONLY", "true" if args.state == "on" else "false")
+    print(t[args.state])
+    print(t["agents"])
+    if os.environ.get("KB_READ_ONLY"):
+        print(t["env"])
+    print(("Guardado en " if args.lang == "es" else "Saved in ") + str(path))
+    return 0
 
 
 if __name__ == "__main__":

@@ -36,6 +36,8 @@ logs/
 .tmp.drivedownload/
 
 # KeyBrain's files in .keybrain/ stay out of git, except the processor, which
-# names the one computer that processes the inbox and must reach the others.
+# names the one computer that processes the inbox and must reach the others,
+# and the team rules (kb policy), which everyone who has the vault shares.
 .keybrain/*
 !.keybrain/processor
+!.keybrain/policy

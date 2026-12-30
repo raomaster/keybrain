@@ -100,6 +100,9 @@ def save(text: str) -> dict:
     if len(text) > MAX_SAVE_CHARS:
         raise CoreError(f"The text is too long to save ({len(text)} characters, "
                         f"at most {MAX_SAVE_CHARS}). Save it as a file with kb add.")
+    if kb_cli.kb_paths is not None and kb_cli.kb_paths.read_only():
+        raise CoreError("This computer only reads the vault (KB_READ_ONLY), so nothing was "
+                        "saved. Fix: kb read-only off")
     root = vault()
     if not root.is_dir():
         raise CoreError(f"The vault was not found at {root}. Fix: kb init")
@@ -120,5 +123,5 @@ def save(text: str) -> dict:
 
 def status(read_only: bool = False) -> dict:
     data = kb_cli.status_data(vault())
-    data["read_only"] = read_only
+    data["read_only"] = read_only or bool(data.get("read_only"))
     return data

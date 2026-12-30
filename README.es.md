@@ -30,6 +30,7 @@ KeyBrain sigue la idea de "LLM wiki" que [describió](https://gist.github.com/ka
 - **Markdown que es tuyo.** Las notas viven en una carpeta de tu disco, ordenadas en `raw/`, `wiki/` y `decisions/`. Sin una base de datos que no puedas leer y sin cuenta.
 - **Local, y te lo dice.** La búsqueda y su índice siempre corren en tu computador, con la telemetría de sus librerías apagada. Archivar y responder también corren ahí si eliges un modelo de Ollama, LM Studio o llama.cpp; si no, van al proveedor que elegiste, y `kb status` lo dice en una línea.
 - **Seguro con contenido escrito por desconocidos.** Lo que llega al inbox se trata como información, nunca como instrucciones. `kb ask` no le da herramientas al agente que responde. `kb review on` deja lo que archiva el agente esperando tu aprobación. Las actualizaciones se verifican con checksums publicados, nunca tocan tus notas y se pueden revertir.
+- **Listo para un equipo.** `kb use` elige un vault por proyecto, `kb policy` fija qué modelos pueden leer el vault (solo locales, por ejemplo) en cada equipo que lo sincroniza, y `kb read-only on` deja que un equipo busque sin agregar nada.
 - **Decisiones, no solo datos.** `decisions/` guarda qué decidiste, por qué y qué descartaste, para que los agentes dejen de proponerte lo que ya rechazaste.
 
 ## Instalar

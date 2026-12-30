@@ -241,3 +241,20 @@ def test_kb_doctor_explains_old_python_for_mcp(tmp_path):
     fake_python(vault, version_ok=False)
     result = run_doctor([], vault, tmp_path)
     assert "kb mcp (KeyBrain for agents over MCP) needs Python 3.11" in result.stdout
+
+
+def test_kb_doctor_names_team_rules_it_ignores(tmp_path):
+    import shutil
+    import sys
+    vault = make_vault(tmp_path)
+    (vault / ".venv" / "bin" / "python3").unlink()
+    (vault / ".venv" / "bin" / "python3").symlink_to(sys.executable)
+    for name in ("kb_policy.py", "kb_paths.py"):
+        shutil.copy(REPO_ROOT / "bin" / name, vault / "bin" / name)
+    (vault / ".keybrain").mkdir()
+    (vault / ".keybrain" / "policy").write_text("local_only=true\nlocal-only=true\n")
+    result = run_doctor([], vault, tmp_path)
+    assert "unknown rule local-only, so it is ignored" in result.stdout
+    (vault / ".keybrain" / "policy").write_text("local_only=true\n")
+    result = run_doctor([], vault, tmp_path)
+    assert "Team rules found" in result.stdout

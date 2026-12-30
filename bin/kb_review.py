@@ -47,8 +47,16 @@ def vault_path() -> Path:
 
 
 def enabled(vault: Path = None) -> bool:
+    """On when this computer turned it on, or the vault's team rules ask for it
+    (review=true in .keybrain/policy, see kb_policy.py)."""
     value = kb_paths.setting("KB_PROCESS_REVIEW", "")
-    return str(value).strip().lower() in TRUE
+    if str(value).strip().lower() in TRUE:
+        return True
+    try:
+        import kb_policy
+    except ImportError:
+        return False
+    return kb_policy.load(vault or vault_path()).get("review") is True
 
 
 def filed_notes(vault: Path):
@@ -221,18 +229,7 @@ def approve(vault: Path, notes) -> list:
 
 def set_enabled(on: bool) -> Path:
     """Save KB_PROCESS_REVIEW in this computer's config file, keeping the rest."""
-    path = kb_paths.config_file()
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
-    lines = [line for line in lines if not line.startswith("KB_PROCESS_REVIEW=")]
-    lines.append(f"KB_PROCESS_REVIEW={'true' if on else 'false'}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(".config.kb-tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-    return path
+    return kb_paths.config_set("KB_PROCESS_REVIEW", "true" if on else "false")
 
 
 def main(argv=None) -> int:
@@ -288,6 +285,8 @@ def main(argv=None) -> int:
         else:
             print("Review is off: filed notes are not marked. Notes already marked keep their mark until you approve them.")
         print(f"Saved in {path}")
+        if args.cmd == "off" and enabled(vault):
+            print("This vault's team rules still turn review on (review=true, see: kb policy).")
         return 0
 
     if args.cmd == "status":

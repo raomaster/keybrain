@@ -32,6 +32,10 @@ try:
     import kb_paths
 except ImportError:  # pragma: no cover - kb_paths ships with KeyBrain
     kb_paths = None
+try:
+    import kb_policy
+except ImportError:  # pragma: no cover - older vaults have no team rules
+    kb_policy = None
 
 AGENTS = ("opencode", "claude")
 # Claude Code tools the answer must not use: it only reads the sources given.
@@ -65,6 +69,9 @@ TEXT = {
                      "that match. Fix: kb init   (it finds the agents you have)"),
         "agent_failed": "The agent could not answer ({detail}). These are the notes that match.",
         "uncited": "The answer cites no note, so check it against these sources:",
+        "policy": ("The vault's rules don't allow this model ({reason}). These are the notes "
+                   "that match. Fix: set KB_ASK_MODEL to a model the rules allow (see them "
+                   "with: kb policy)"),
     },
     "es": {
         "no_index": "El índice de búsqueda aún no existe. Arreglo: kb index",
@@ -74,6 +81,9 @@ TEXT = {
                      "Estas son las notas que coinciden. Arreglo: kb init   (encuentra tus agentes)"),
         "agent_failed": "El agente no pudo responder ({detail}). Estas son las notas que coinciden.",
         "uncited": "La respuesta no cita ninguna nota; revísala con estas fuentes:",
+        "policy": ("Las reglas del vault no permiten este modelo ({reason}). Estas son las notas "
+                   "que coinciden. Arreglo: usa en KB_ASK_MODEL un modelo que las reglas "
+                   "permitan (míralas con: kb policy)"),
     },
 }
 
@@ -247,6 +257,10 @@ def main(argv=None):
         return finish("")
 
     agent = agent if agent in AGENTS else "opencode"
+    if kb_policy is not None:
+        allowed, reason = kb_policy.check(vault, agent, model)
+        if not allowed:
+            return finish(t["policy"].format(reason=reason), 1)
     binary = find_agent(agent)
     if not binary:
         return finish(t["no_agent"].format(agent=agent), 1)

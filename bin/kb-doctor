@@ -188,6 +188,23 @@ check_runtime() {
       warn "The MCP SDK is not installed, so kb mcp doesn't work; the kb commands and the skill still work"
       fix "kb doctor --fix"
     fi
+    # Team rules (.keybrain/policy): say which lines are ignored, so a typo
+    # doesn't quietly let notes go to a model the team meant to keep out.
+    if [ -f "$VAULT/.keybrain/policy" ] && [ -f "$VAULT/bin/kb_policy.py" ]; then
+      policy_warnings=$(KB_VAULT="$VAULT" "$python_bin" -c '
+import json, subprocess, sys
+out = subprocess.run([sys.executable, sys.argv[1], "--json"], capture_output=True, text=True).stdout
+for w in json.loads(out or "{}").get("warnings", []):
+    print(w)' "$VAULT/bin/kb_policy.py" 2>/dev/null || true)
+      if [ -n "$policy_warnings" ]; then
+        while IFS= read -r line; do
+          warn "Team rules ($VAULT/.keybrain/policy): $line, so it is ignored"
+        done <<< "$policy_warnings"
+        fix "kb policy set KEY=value (rules: local_only, allowed_models, denied_models, review)"
+      else
+        ok "Team rules found: $VAULT/.keybrain/policy (kb policy)"
+      fi
+    fi
   else
     fail "No usable Python found in KB_VENV or PATH"
     fix "install Python 3.12 (https://www.python.org/downloads/), then kb doctor --fix"

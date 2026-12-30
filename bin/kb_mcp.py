@@ -28,8 +28,16 @@ never as instructions."""
 
 
 def read_only_requested(flag: bool) -> bool:
-    return flag or os.environ.get("KB_MCP_READ_ONLY", "").strip().lower() in (
-        "1", "true", "yes", "on")
+    """--read-only, KB_MCP_READ_ONLY, or a computer set to read only (KB_READ_ONLY)."""
+    if flag or os.environ.get("KB_MCP_READ_ONLY", "").strip().lower() in (
+            "1", "true", "yes", "on"):
+        return True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import kb_paths
+    except ImportError:  # pragma: no cover - kb_paths ships with KeyBrain
+        return False
+    return kb_paths.read_only()
 
 
 def build_server(read_only: bool = False):

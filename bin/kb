@@ -44,9 +44,64 @@ script_vault() {
   (cd -P "$(dirname "$src")/.." 2>/dev/null && pwd)
 }
 
+# kb use <path> writes .keybrain-vault in a folder, so kb works with that
+# vault from the folder and the folders below it, like `pyenv local` writes
+# .python-version. The file is found by looking up from where you are. It wins
+# over KB_VAULT, because the installer puts KB_VAULT in every shell's profile.
+# A file is used only when its vault is in the list that kb use keeps on this
+# computer, so a .keybrain-vault in a cloned repo can't send kb to a vault you
+# never chose (direnv asks for `direnv allow` for the same reason).
+kb_trusted_vaults_file() {
+  printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/keybrain/vaults"
+}
+kb_vault_trusted() {
+  local file
+  file=$(kb_trusted_vaults_file)
+  [ -f "$file" ] && grep -Fxq -- "$1" "$file"
+}
+# kb_find_pointer → path of the nearest .keybrain-vault, from here up.
+kb_find_pointer() {
+  local dir
+  dir=$(pwd -P 2>/dev/null) || return 1
+  while :; do
+    if [ -f "$dir/.keybrain-vault" ]; then printf '%s' "$dir/.keybrain-vault"; return 0; fi
+    [ "$dir" = "/" ] || [ -z "$dir" ] && return 1
+    dir=$(dirname "$dir")
+  done
+}
+# kb_pointer_target <file> → the vault it names, as an absolute path.
+kb_pointer_target() {
+  local file="$1" line base
+  line=$(grep -v '^[[:space:]]*#' "$file" 2>/dev/null | grep -v '^[[:space:]]*$' | head -n 1 || true)
+  line="${line%$'\r'}"
+  [ -n "$line" ] || return 1
+  case "$line" in "~"/*) line="$HOME/${line#"~/"}" ;; esac
+  case "$line" in
+    /*) ;;
+    *) base=$(dirname "$file"); line="$base/$line" ;;
+  esac
+  (cd -P "$line" 2>/dev/null && pwd)
+}
+
 VAULT_SOURCE="KB_VAULT"
 KB_VAULT_WAS_SET="${KB_VAULT:+yes}"
-if [ -n "${KB_VAULT:-}" ]; then
+VAULT=""
+POINTER=$(kb_find_pointer || true)
+if [ -n "$POINTER" ]; then
+  POINTER_VAULT=$(kb_pointer_target "$POINTER" || true)
+  if [ -n "$POINTER_VAULT" ] && is_vault "$POINTER_VAULT" && kb_vault_trusted "$POINTER_VAULT"; then
+    VAULT="$POINTER_VAULT"; VAULT_SOURCE="$POINTER"
+  elif [ "${1:-}" != "use" ]; then
+    if [ -z "$POINTER_VAULT" ] || ! is_vault "$POINTER_VAULT"; then
+      echo "kb: $POINTER names no KeyBrain vault, so it is ignored. Fix: kb use <vault path>" >&2
+    else
+      echo "kb: $POINTER points to $POINTER_VAULT, which you haven't chosen on this computer, so it is ignored. To use it: kb use $POINTER_VAULT" >&2
+    fi
+  fi
+fi
+if [ -n "$VAULT" ]; then
+  :
+elif [ -n "${KB_VAULT:-}" ]; then
   VAULT="$KB_VAULT"
 else
   VAULT=""
@@ -89,6 +144,32 @@ require_vault() {
     echo "kb: no KeyBrain vault found." >&2
     echo "    Looked in ~/.config/keybrain/vault, \$HOME/Knowledge and next to this script." >&2
     echo "    Set KB_VAULT to your vault path, for example: export KB_VAULT=\"/path/to/Knowledge\"" >&2
+    exit 1
+  fi
+}
+
+# kb_read_only → true when this computer only reads the vault (KB_READ_ONLY
+# in the environment or ~/.config/keybrain/config; kb read-only on).
+kb_read_only() {
+  local value="${KB_READ_ONLY:-}"
+  if [ -z "$value" ] && declare -F kb_config_get >/dev/null; then
+    value=$(kb_config_get KB_READ_ONLY 2>/dev/null || true)
+  fi
+  case "$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')" in
+    true|1|yes|on) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# require_writable → stop before saving, adding or processing on a computer
+# that only reads the vault.
+require_writable() {
+  if kb_read_only; then
+    if [ "$(kb_lang)" = es ]; then
+      echo "kb: este equipo solo lee el vault (KB_READ_ONLY), así que no se guardó nada. Arreglo: kb read-only off" >&2
+    else
+      echo "kb: this computer only reads the vault (KB_READ_ONLY), so nothing was saved. Fix: kb read-only off" >&2
+    fi
     exit 1
   fi
 }
@@ -162,6 +243,7 @@ kb_python() {
 # save_note <words...> → saves the text as a new note in inbox/.
 save_note() {
   require_vault
+  require_writable
   local content="$*" name
   mkdir -p "$INBOX"
   name=$(unique_name "$INBOX" "$TIMESTAMP.md")
@@ -229,6 +311,9 @@ Configuración
   kb hermes-memory        KeyBrain como memoria de Hermes (status | on | off)
   kb update-skills        refrescar las skills de tus agentes
   kb review               notas archivadas que esperan tu revisión (ok, on | off)
+  kb use <ruta>           usar ese vault en esta carpeta y las de abajo (--clear)
+  kb policy               reglas del equipo: qué modelos pueden leer el vault (set, unset)
+  kb read-only            este equipo solo lee el vault (on | off)
   kb connect              agregar KeyBrain (MCP) a tus agentes (--read-only, --remove, --list)
   kb mcp                  servidor MCP por stdio para agentes (--read-only, --check)
   kb open                 abrir el vault
@@ -262,6 +347,9 @@ Setup
   kb hermes-memory        KeyBrain as Hermes memory (status | on | off)
   kb update-skills        refresh the skills installed in your agents
   kb review               filed notes waiting for your review (ok, on | off)
+  kb use <path>           use that vault in this folder and the ones below it (--clear)
+  kb policy               team rules: which models may read the vault (set, unset)
+  kb read-only            this computer only reads the vault (on | off)
   kb connect              add KeyBrain (MCP) to your agents (--read-only, --remove, --list)
   kb mcp                  MCP server over stdio for agents (--read-only, --check)
   kb open                 open the vault
@@ -320,6 +408,24 @@ if [ "${1:-}" = "review" ]; then
   esac
 fi
 
+# `kb use`, `kb policy` and `kb read-only` alone or with their own words are
+# commands; with other words (`kb use more water`) they are still saved as a note.
+KB_TEAM_CMD=false
+case "${1:-}" in
+  use)
+    if [ $# -eq 1 ]; then KB_TEAM_CMD=true
+    elif [ $# -eq 2 ]; then
+      case "$2" in --clear|-h|--help) KB_TEAM_CMD=true ;; *) [ -d "$2" ] && KB_TEAM_CMD=true ;; esac
+    fi
+    ;;
+  policy)
+    case "${2:-}" in ""|set|unset|check|--json|-h|--help) KB_TEAM_CMD=true ;; esac
+    ;;
+  read-only)
+    [ $# -le 2 ] && case "${2:-}" in ""|on|off|status) KB_TEAM_CMD=true ;; esac
+    ;;
+esac
+
 # `kb help`, `kb -h` and `kb --help` alone show every command. With more
 # words, `kb help ...` is still saved as a note, as before.
 if [ $# -eq 1 ]; then
@@ -366,6 +472,7 @@ esac
 # exits, so the note this command saves is part of the run.
 kb_background_process() {
   local bg_line bg_reason bg_pending bg_state bg_batch
+  kb_read_only && return 0
   [ "$VAULT_SOURCE" != "none found" ] && [ -t 2 ] && declare -F kb_background_reason >/dev/null \
     && [ -f "$VAULT/bin/process-inbox.sh" ] || return 0
   bg_line=$(kb_process_cron_line "$VAULT" || true)
@@ -383,13 +490,14 @@ kb_background_process() {
   fi
 }
 case "${1:-}" in
-  process|processor|doctor|update|update-skills|cron|init|-h|--help|"") ;;
+  process|processor|doctor|update|update-skills|cron|init|use|policy|read-only|-h|--help|"") ;;
   *) trap kb_background_process EXIT ;;
 esac
 
 case "${1:-}" in
   add)
     require_vault
+    require_writable
     if [ -z "${2:-}" ]; then
       echo "Usage: kb add <file>"
       exit 1
@@ -406,6 +514,7 @@ case "${1:-}" in
 
   process)
     require_vault
+    require_writable
     require_script process-inbox.sh
     if [ "${2:-}" = "--here" ]; then
       export KB_PROCESS_FORCE=true
@@ -478,6 +587,15 @@ case "${1:-}" in
     if [ -f "$VAULT/bin/kb_review.py" ]; then
       KB_VAULT="$VAULT" "$(kb_python)" "$VAULT/bin/kb_review.py" status --brief 2>/dev/null || true
     fi
+    case "$VAULT_SOURCE" in
+      */.keybrain-vault) echo "Vault chosen for this folder in $VAULT_SOURCE (kb use)" ;;
+    esac
+    if [ -f "$VAULT/.keybrain/policy" ]; then
+      echo "Team rules: $VAULT/.keybrain/policy (see them with: kb policy)"
+    fi
+    if kb_read_only; then
+      echo "Read only: this computer doesn't save, add or process (kb read-only off to change it)"
+    fi
     ;;
 
   get-note)
@@ -507,6 +625,71 @@ case "${1:-}" in
     require_vault
     require_script kb_review.py
     KB_VAULT="$VAULT" exec "$(kb_python)" "$VAULT/bin/kb_review.py" "$@"
+    ;;
+
+  use)
+    if [ "$KB_TEAM_CMD" = false ]; then
+      save_note "$@"
+      exit 0
+    fi
+    pointer_here="$(pwd -P)/.keybrain-vault"
+    case "${2:-}" in
+      "")
+        echo "Vault: $VAULT"
+        echo "From:  $VAULT_SOURCE"
+        echo "Choose a vault for this folder and the ones below it with: kb use <vault path>"
+        ;;
+      -h|--help)
+        echo "Usage: kb use [<vault path> | --clear]"
+        echo "  kb use <vault path>   use that vault in this folder and the ones below it"
+        echo "  kb use --clear        stop using a vault chosen for this folder"
+        echo "  kb use                show which vault kb uses here, and why"
+        ;;
+      --clear)
+        if [ -f "$pointer_here" ]; then
+          rm -f "$pointer_here"
+          echo "Removed $pointer_here. kb uses your usual vault here again."
+        else
+          echo "No vault was chosen for this folder ($pointer_here doesn't exist)."
+        fi
+        ;;
+      *)
+        target=$(cd -P "$2" 2>/dev/null && pwd)
+        if [ -z "$target" ] || ! is_vault "$target"; then
+          echo "kb: $2 is not a KeyBrain vault (it needs CLAUDE.md and bin/process-inbox.sh)." >&2
+          echo "    Make one there with the installer, or name the folder of an existing vault." >&2
+          exit 1
+        fi
+        trusted=$(kb_trusted_vaults_file)
+        mkdir -p "$(dirname "$trusted")"
+        kb_vault_trusted "$target" || printf '%s\n' "$target" >> "$trusted"
+        # A relative path stays relative, so the file can be shared in a repo.
+        case "$2" in /*|"~"*) written="$target" ;; *) written="$2" ;; esac
+        printf '%s\n' "$written" > "$pointer_here"
+        echo "This folder and the ones below it now use the vault in $target."
+        echo "Saved in $pointer_here. Undo with: kb use --clear"
+        ;;
+    esac
+    ;;
+
+  policy)
+    if [ "$KB_TEAM_CMD" = false ]; then
+      save_note "$@"
+      exit 0
+    fi
+    shift
+    require_vault
+    require_script kb_policy.py
+    KB_VAULT="$VAULT" exec "$(kb_python)" "$VAULT/bin/kb_policy.py" "$@"
+    ;;
+
+  read-only)
+    if [ "$KB_TEAM_CMD" = false ]; then
+      save_note "$@"
+      exit 0
+    fi
+    require_script kb_cli.py
+    exec "$(kb_python)" "$VAULT/bin/kb_cli.py" read-only "${2:-status}" --lang "$(kb_lang)"
     ;;
 
   connect|mcp)

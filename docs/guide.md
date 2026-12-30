@@ -127,6 +127,9 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb obsidian` | Show whether KeyBrain for Obsidian is installed and on; `install` and `remove` |
 | `kb review` | Notes the inbox processor filed that wait for your review (`ok <note>`, `ok --all`, `on`, `off`, `status`, `--json`). Off until you run `kb review on` |
 | `kb connect` | Add KeyBrain's MCP server to the agents on this computer (`--agent NAME`, `--read-only`, `--remove`, `--dry-run`, `--list`). See [Agents over MCP](#agents-over-mcp) |
+| `kb use <vault>` | Use that vault in this folder and the folders below it (writes `.keybrain-vault`). `kb use` alone shows which vault is in use and why; `--clear` removes it. See [Teams](#teams) |
+| `kb policy` | The vault's rules for models and review (`set KEY=value`, `unset KEY`, `check`, `--json`). None until someone sets one |
+| `kb read-only` | `on` makes this computer only search and read the vault; `off`, `status` |
 | `kb mcp` | KeyBrain as an MCP server over stdio, started by your agent (`--read-only`; `--check` says if it works) |
 | `kb help` | Every command, in groups (`kb` alone shows the few most people need). In Spanish when your terminal is |
 | `kb open` | Open vault in file manager |
@@ -157,6 +160,38 @@ kb review off           # stop marking new notes
 With review on, every note the processor creates or changes in `raw/`, `decisions/`, `conversations/` or `wiki/` gets `review: pending` in its frontmatter (the wiki index is left out, since every run changes it). In Obsidian it shows as a property; deleting it approves the note, same as `kb review ok`. `kb status` says how many notes wait.
 
 Notes stay where the processor filed them, so links, search and `kb ask` work before and after the review; agents are told to mention when an answer relies on a note that hasn't been reviewed. This follows the inbox tag of [Paperless-ngx](https://docs.paperless-ngx.com/usage/), which marks new documents until you have looked at them, rather than a separate folder that notes would have to move out of. Why: [decision record](superpowers/specs/2026-12-30-review.md).
+
+### Teams
+
+Three switches help when several people, projects or agents share KeyBrain. Each is off until someone turns it on.
+
+**A vault per project.** In a project folder, `kb use ~/Vaults/acme` makes `kb` use that vault there and in every folder below it:
+
+```bash
+cd ~/work/acme
+kb use ~/Vaults/acme    # writes .keybrain-vault in this folder
+kb use                  # which vault is in use, and why
+kb use --clear          # back to your usual vault
+```
+
+A relative path stays relative (`kb use ../acme-notes`), so a team can commit `.keybrain-vault` in a repo. On another computer the file only counts once that person runs `kb use` for the same vault, which adds it to the trusted list in `~/.config/keybrain/vaults`; until then `kb` warns and keeps the usual vault, so a repo you clone can't send your notes elsewhere.
+
+**Rules of the vault.** `kb policy` keeps rules in `.keybrain/policy`, which syncs and is committed with the vault, so every computer follows them:
+
+```bash
+kb policy set local_only=true                    # only Ollama, LM Studio or llama.cpp
+kb policy set allowed_models="ollama/*,lmstudio/*"
+kb policy set denied_models="openai/*"           # a denied pattern wins
+kb policy set review=true                        # filed notes wait for review everywhere
+kb policy                                        # show them
+kb policy check                                  # may the model set up here run?
+```
+
+The inbox processor and `kb ask` check the rules before the agent starts, and stop with the reason and the command that fixes it. Patterns match `provider/model` as you set it in `KB_PROCESS_MODEL` or `KB_ASK_MODEL`, and Claude Code models as `anthropic/<model>`. The rules are an agreement that KeyBrain keeps on every computer, not a lock: anyone who can edit the vault can edit them. For a real boundary, give people read-only access to the folder or repo.
+
+**A computer that only reads.** `kb read-only on` makes this computer search and read the vault without adding to it: saving, adding files and processing say they can't, `kb mcp` leaves out `save` and `kb connect` sets agents up read-only. `kb read-only off` undoes it.
+
+Why: [decision record](superpowers/specs/2026-12-30-team-mode.md).
 
 ### Agents over MCP
 
@@ -251,7 +286,7 @@ number of notes, minimum relevance and timeout can be changed; see
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KB_VAULT` | `$HOME/Knowledge` | Vault location. When unset, `kb` uses the path in `~/.config/keybrain/vault` (written by the installer), then `$HOME/Knowledge`, then the vault its own script lives in, and stops with a clear error if none is a KeyBrain vault |
+| `KB_VAULT` | `$HOME/Knowledge` | Vault location. A `.keybrain-vault` written by `kb use` in the current folder or above comes first. When unset, `kb` uses the path in `~/.config/keybrain/vault` (written by the installer), then `$HOME/Knowledge`, then the vault its own script lives in, and stops with a clear error if none is a KeyBrain vault |
 | `KB_VENV` | `$KB_VAULT/.venv` | Python virtual environment location. Also read from `~/.config/keybrain/config` |
 | `KB_CHROMADB` | `$KB_VAULT/.chromadb` | ChromaDB index location. Also read from `~/.config/keybrain/config` |
 | `KB_PROCESS_AGENT` | `opencode` | Agent backend for `kb process` (`opencode` or `claude`) |
@@ -262,6 +297,7 @@ number of notes, minimum relevance and timeout can be changed; see
 | `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
 | `KB_EMBED_MODEL` | `default` | `multilingual-e5-small` uses a multilingual model in its own index (see below); also read from `~/.config/keybrain/embed-model` |
 | `KB_PROCESS_REVIEW` | `false` | `true` marks every note the inbox processor creates or changes with `review: pending` until you approve it. `kb review on` saves it in this computer's config. See [Review before you rely on it](#review-before-you-rely-on-it) |
+| `KB_READ_ONLY` | `false` | `true` makes this computer only search and read the vault. `kb read-only on` saves it in this computer's config. See [Teams](#teams) |
 | `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `inbox-processed/` of this computer's state folder instead of deleted |
 | `KB_PROCESS_ARCHIVE` | `true` | Before the agent runs, copy the inbox files to `inbox-archive/<timestamp>/` in this computer's state folder so a file the agent deletes or rewrites by mistake can be recovered. `false` turns it off. The copies are not processed or indexed; delete old ones when you no longer need them |
 | `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |

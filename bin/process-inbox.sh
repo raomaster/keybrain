@@ -238,6 +238,30 @@ if [[ "$KB_PROCESS_BATCH" =~ ^[1-9][0-9]*$ ]] && [ "${#INBOX_FILES[@]}" -gt "$KB
   INBOX_FILES=("${SORTED[@]}")
 fi
 
+PYTHON_VENV="$VENV/bin/python3"
+[ ! -f "$PYTHON_VENV" ] && PYTHON_VENV="$VENV/Scripts/python.exe"
+
+# Team rules (.keybrain/policy, see bin/kb_policy.py): stop before the agent
+# sees any note when the rules don't allow its model. With rules and no Python
+# to read them, stop too, rather than send notes the team kept local.
+if [ -f "$VAULT/.keybrain/policy" ]; then
+  POLICY_PYTHON="$PYTHON_VENV"
+  [ -f "$POLICY_PYTHON" ] || POLICY_PYTHON=$(command -v python3 || true)
+  if [ -z "$POLICY_PYTHON" ] || [ ! -f "$VAULT/bin/kb_policy.py" ]; then
+    log "ERROR: this vault has team rules (.keybrain/policy), but there is no Python or bin/kb_policy.py to check them. Nothing was processed. Fix: kb update"
+    exit 1
+  fi
+  set +e
+  POLICY_OUT=$(KB_VAULT="$VAULT" KB_PROCESS_AGENT="$KB_PROCESS_AGENT" KB_PROCESS_MODEL="$KB_PROCESS_MODEL" \
+    "$POLICY_PYTHON" "$VAULT/bin/kb_policy.py" check --for process 2>&1)
+  POLICY_CODE=$?
+  set -e
+  if [ "$POLICY_CODE" -ne 0 ]; then
+    log "ERROR: nothing was processed. ${POLICY_OUT//$'\n'/ }"
+    exit 1
+  fi
+fi
+
 log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 log "Processing ${#INBOX_FILES[@]} file(s) in inbox with $KB_PROCESS_AGENT$BATCH_NOTE..."
 [ "$KB_PROCESS_PROFILE" = "safe" ] && log "Profile: safe (no shell, no web, inbox archived by this script)"
@@ -272,8 +296,6 @@ fi
 
 # Review (off by default): remember which notes exist now, so the ones this
 # run creates or changes can be marked "review: pending" afterwards.
-PYTHON_VENV="$VENV/bin/python3"
-[ ! -f "$PYTHON_VENV" ] && PYTHON_VENV="$VENV/Scripts/python.exe"
 REVIEW_SNAPSHOT=""
 if [ -f "$PYTHON_VENV" ] && [ -f "$VAULT/bin/kb_review.py" ] \
    && KB_VAULT="$VAULT" "$PYTHON_VENV" "$VAULT/bin/kb_review.py" enabled 2>/dev/null; then
