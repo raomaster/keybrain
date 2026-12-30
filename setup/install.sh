@@ -857,7 +857,7 @@ if [ "$VAULT_COPIED" = true ] && [ -f "$VAULT_DIR/bin/kb-lib.sh" ] && [ -f "$VAU
     mkdir -p "$state" && printf '%s\n' "$(tr -d '[:space:]' < "$VAULT_DIR/VERSION")" > "$state/skills-version"
     # The venv was just filled from this requirements.txt, so the first kb
     # command doesn't install it again.
-    declare -F kb_deps_record >/dev/null && kb_deps_record "$VAULT_DIR"
+    declare -F kb_deps_record >/dev/null && kb_deps_record "$VAULT_DIR" "$VENV_DIR"
   ) 2>/dev/null || true
 fi
 

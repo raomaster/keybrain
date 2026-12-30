@@ -560,30 +560,53 @@ kb_venv_python() {
   fi
 }
 
-# kb_deps_mark <vault> → the file that records which requirements.txt the venv
-# last installed (its SHA-256). Same idea as pre-commit's .install_state_v1.
+# kb_deps_mark <vault> → the file that records which requirements.txt was last
+# installed (its SHA-256) and in which venv (its real path). Same idea as
+# pre-commit's .install_state_v1. It may create the state folder.
 kb_deps_mark() {
   printf '%s' "$(kb_state_or_legacy "$1")/requirements.sha256"
 }
 
-# kb_deps_current <vault> → true when the venv has installed this vault's
-# requirements.txt (or there is nothing to check).
-kb_deps_current() {
-  local req="$1/requirements.txt" want
-  [ -f "$req" ] || return 0
-  want=$(kb_sha256 "$req")
-  [ -n "$want" ] || return 0
-  [ "$(head -n 1 "$(kb_deps_mark "$1")" 2>/dev/null || true)" = "$want" ]
+# kb_deps_mark_peek <vault> → the same file for read-only checks (kb doctor):
+# it creates no vault id and no state folder.
+kb_deps_mark_peek() {
+  local dir
+  if dir=$(kb_state_dir_peek "$1"); then
+    printf '%s' "$dir/requirements.sha256"
+  else
+    printf '%s' "$1/logs/requirements.sha256"
+  fi
 }
 
-# kb_deps_record <vault> → marks this vault's requirements.txt as installed.
-kb_deps_record() {
-  local want mark
+# kb_deps_stamp <vault> <venv> → the two lines a mark holds: the hash of the
+# vault's requirements.txt and the venv's real path. Empty without a hash.
+kb_deps_stamp() {
+  local want real
   want=$(kb_sha256 "$1/requirements.txt")
   [ -n "$want" ] || return 0
+  real=$(cd -P "$2" 2>/dev/null && pwd || printf '%s' "$2")
+  printf '%s\n%s' "$want" "$real"
+}
+
+# kb_deps_current <vault> <venv> → true when <venv> has installed this vault's
+# requirements.txt (or there is nothing to check). Creates nothing.
+kb_deps_current() {
+  local stamp
+  [ -f "$1/requirements.txt" ] || return 0
+  stamp=$(kb_deps_stamp "$1" "${2:-$1/.venv}")
+  [ -n "$stamp" ] || return 0
+  [ "$(head -n 2 "$(kb_deps_mark_peek "$1")" 2>/dev/null || true)" = "$stamp" ]
+}
+
+# kb_deps_record <vault> <venv> → marks this vault's requirements.txt as
+# installed in <venv>.
+kb_deps_record() {
+  local stamp mark
+  stamp=$(kb_deps_stamp "$1" "${2:-$1/.venv}")
+  [ -n "$stamp" ] || return 0
   mark=$(kb_deps_mark "$1")
   mkdir -p "$(dirname "$mark")" 2>/dev/null || true
-  printf '%s\n' "$want" > "$mark" 2>/dev/null || true
+  printf '%s\n' "$stamp" > "$mark" 2>/dev/null || true
   rm -f "$mark.failed" 2>/dev/null || true
 }
 
@@ -594,12 +617,12 @@ kb_deps_record() {
 # into the system Python), when KB_DEPS_SYNC=false, or when the same version
 # already failed (kb doctor --fix retries). Messages go to stderr.
 kb_deps_sync() {
-  local vault="$1" venv="$2" if_needed="${3:-}" req py want mark log
+  local vault="$1" venv="$2" if_needed="${3:-}" req py stamp mark log
   req="$vault/requirements.txt"
   [ -f "$req" ] || return 0
   if [ "$if_needed" = "--if-needed" ]; then
     [ "${KB_DEPS_SYNC:-true}" != "false" ] || return 0
-    kb_deps_current "$vault" && return 0
+    kb_deps_current "$vault" "$venv" && return 0
   fi
   py=$(kb_venv_python "$venv")
   if [ -z "$py" ]; then
@@ -607,20 +630,20 @@ kb_deps_sync() {
     echo "kb: no Python environment at $venv." >&2
     return 1
   fi
-  want=$(kb_sha256 "$req")
-  mark=$(kb_deps_mark "$vault")
-  if [ "$if_needed" = "--if-needed" ] && [ -n "$want" ] \
-     && [ "$(head -n 1 "$mark.failed" 2>/dev/null || true)" = "$want" ]; then
+  stamp=$(kb_deps_stamp "$vault" "$venv")
+  if [ "$if_needed" = "--if-needed" ] && [ -n "$stamp" ] \
+     && [ "$(head -n 2 "$(kb_deps_mark_peek "$vault").failed" 2>/dev/null || true)" = "$stamp" ]; then
     return 0
   fi
+  mark=$(kb_deps_mark "$vault")
   mkdir -p "$(dirname "$mark")" 2>/dev/null || true
   log="$(dirname "$mark")/pip-install.log"
   echo "kb: installing KeyBrain's Python parts for this version (once)..." >&2
   if "$py" -m pip install --quiet --disable-pip-version-check -r "$req" > "$log" 2>&1; then
-    kb_deps_record "$vault"
+    kb_deps_record "$vault" "$venv"
     return 0
   fi
-  [ -n "$want" ] && printf '%s\n' "$want" > "$mark.failed" 2>/dev/null
+  [ -n "$stamp" ] && printf '%s\n' "$stamp" > "$mark.failed" 2>/dev/null
   echo "kb: could not install KeyBrain's Python parts (details in $log)." >&2
   echo "    Fix: kb doctor --fix   (it tries again)" >&2
   return 1

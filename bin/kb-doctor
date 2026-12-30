@@ -187,7 +187,7 @@ check_runtime() {
     if [ -z "$(kb_venv_python "$VENV")" ]; then
       warn "KeyBrain's Python environment is missing: $VENV"
       fix "kb doctor --fix"
-    elif ! kb_deps_current "$VAULT"; then
+    elif ! kb_deps_current "$VAULT" "$VENV"; then
       warn "KeyBrain's Python parts may be older than this version (requirements.txt changed since they were installed)"
       fix "kb doctor --fix"
     else
@@ -386,7 +386,7 @@ fix_python() {
     fi
     echo "[FIXED] created KeyBrain's Python environment: $VENV"
     py=$(kb_venv_python "$VENV")
-  elif kb_deps_current "$VAULT" && "$py" -c "import chromadb" >/dev/null 2>&1; then
+  elif kb_deps_current "$VAULT" "$VENV" && "$py" -c "import chromadb" >/dev/null 2>&1; then
     return 1
   fi
   if kb_deps_sync "$VAULT" "$VENV" 2>&1; then

@@ -192,3 +192,25 @@ def test_search_without_chromadb_says_how_to_fix_it(tmp_path):
         assert result.returncode == 1, (script, result.stderr)
         assert "Fix: kb doctor --fix" in result.stderr, (script, result.stderr)
         assert "Traceback" not in result.stderr
+
+
+def test_another_venv_gets_its_own_install(tmp_path):
+    vault, venv = make_vault(tmp_path)
+    env = env_for(tmp_path, vault, venv)
+    assert sync(vault, venv, env, "--if-needed").returncode == 0
+    other = tmp_path / "other-venv"
+    (other / "bin").mkdir(parents=True)
+    shutil.copy(venv / "bin" / "python3", other / "bin" / "python3")
+    assert sync(vault, other, env, "--if-needed").returncode == 0
+    assert len(pip_calls(tmp_path)) == 2
+    assert sync(vault, other, env, "--if-needed").returncode == 0
+    assert len(pip_calls(tmp_path)) == 2
+
+
+def test_kb_doctor_creates_no_state_for_a_new_vault(tmp_path):
+    vault, venv = make_vault(tmp_path)
+    env = env_for(tmp_path, vault, venv)
+    subprocess.run(["bash", str(vault / "bin" / "kb-doctor")], capture_output=True, text=True, env=env)
+    assert not (vault / ".keybrain" / "id").exists()
+    assert not (tmp_path / "home" / ".local/share/keybrain").exists()
+    assert pip_calls(tmp_path) == []
