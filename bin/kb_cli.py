@@ -75,14 +75,15 @@ def last_commit(vault: Path):
     return {"date": date, "relative": relative, "subject": subject}
 
 
-def cmd_status(args) -> int:
-    vault = vault_path()
+def status_data(vault: Path = None) -> dict:
+    """What kb status --json prints, as a dict (also used by kb mcp)."""
+    vault = vault or vault_path()
     version_file = vault / "VERSION"
     version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else None
     index_dir = (kb_paths.chromadb_path(vault) if kb_paths
                  else Path(os.environ.get("KB_CHROMADB", str(vault / ".chromadb"))))
     state = state_dir(vault)
-    data = {
+    return {
         "version": version,
         "vault": str(vault),
         "vault_source": os.environ.get("KB_VAULT_SOURCE") or None,
@@ -93,7 +94,10 @@ def cmd_status(args) -> int:
         "privacy": kb_paths.privacy() if kb_paths else None,
         "state_dir": str(state) if state else None,
     }
-    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def cmd_status(args) -> int:
+    print(json.dumps(status_data(), ensure_ascii=False, indent=2))
     return 0
 
 
@@ -145,36 +149,42 @@ def cut_to_budget(text: str, max_tokens):
     return cut, True
 
 
+def note_data(vault: Path, raw: str, max_tokens=None) -> dict:
+    """One note of the vault as a dict; raise ValueError with a clear reason."""
+    path = resolve_note(vault, raw)
+    # utf-8-sig: notes saved by Windows PowerShell 5.1 start with a BOM.
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    content, truncated = cut_to_budget(text, max_tokens)
+    return {
+        "path": path.relative_to(vault.resolve()).as_posix(),
+        "title": note_title(text, path.stem),
+        "tokens": estimate_tokens(text),
+        "returned_tokens": estimate_tokens(content),
+        "truncated": truncated,
+        "content": content,
+    }
+
+
 def cmd_get_note(args) -> int:
     vault = vault_path()
     try:
-        path = resolve_note(vault, args.path)
+        data = note_data(vault, args.path, args.max_tokens)
     except ValueError as err:
         if args.json:
             print(json.dumps({"error": str(err)}, ensure_ascii=False))
         else:
             print(f"kb get-note: {err}", file=sys.stderr)
         return 1
-    # utf-8-sig: notes saved by Windows PowerShell 5.1 start with a BOM.
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
-    content, truncated = cut_to_budget(text, args.max_tokens)
-    rel = path.relative_to(vault.resolve()).as_posix()
     if args.json:
-        print(json.dumps({
-            "path": rel,
-            "title": note_title(text, path.stem),
-            "tokens": estimate_tokens(text),
-            "returned_tokens": estimate_tokens(content),
-            "truncated": truncated,
-            "content": content,
-        }, ensure_ascii=False, indent=2))
+        print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
+        content = data["content"]
         sys.stdout.write(content)
         if content and not content.endswith("\n"):
             sys.stdout.write("\n")
-        if truncated:
-            print(f"kb get-note: cut to about {args.max_tokens} of {estimate_tokens(text)} tokens "
-                  f"({rel}).", file=sys.stderr)
+        if data["truncated"]:
+            print(f"kb get-note: cut to about {args.max_tokens} of {data['tokens']} tokens "
+                  f"({data['path']}).", file=sys.stderr)
     return 0
 
 

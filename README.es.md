@@ -66,7 +66,7 @@ Sin terminal:
 
 - **En Obsidian:** guarda una nota o un enlace, busca, pregúntale a tus notas, mira el estado de KeyBrain y repara lo que es seguro reparar. [Guía del plugin](setup/obsidian-plugin/README.md).
 - **Desde el teléfono:** la captura rápida de Obsidian (texto o voz), o un mensaje a Hermes por Telegram, WhatsApp o Signal. [Capturar desde el teléfono](docs/use-cases/09-capture-from-your-phone.md).
-- **Desde tu agente:** pídele "busca en mi KB…" o "guarda esto en KeyBrain". La skill usa `kb` con `--json` y límite de tokens, para que los resultados quepan en el contexto del agente.
+- **Desde tu agente:** pídele "busca en mi KB…" o "guarda esto en KeyBrain". `kb connect` agrega KeyBrain como servidor MCP a los agentes que encuentre ([detalles](docs/guide.md#agents-over-mcp)); los agentes sin MCP usan la skill, que corre `kb` con `--json` y límite de tokens.
 
 `kb help` y el plugin de Obsidian hablan español o inglés, según tu sistema.
 
@@ -76,7 +76,7 @@ KeyBrain no es la única forma de darle memoria a un agente. Esto es lo que ofre
 
 | | Tus notas | Inbox que se archiva solo | Funciona con | Necesita clave o plan pagado | Servidor MCP |
 |---|---|---|---|---|---|
-| **KeyBrain** | Markdown | Sí | 10 agentes + Obsidian | No, con un modelo local | Todavía no ([planificado](docs/superpowers/specs/2026-12-30-positioning.md)) |
+| **KeyBrain** | Markdown | Sí | 10 agentes + Obsidian | No, con un modelo local | Sí, stdio (`kb connect`) |
 | [basic-memory](https://github.com/basicmachines-co/basic-memory) | Markdown | No, el agente escribe las notas | Cualquier cliente MCP | No | Sí |
 | [qmd](https://github.com/tobi/qmd) | Tu Markdown, indexado | No, solo busca | Cualquier cliente MCP | No | Sí |
 | [claude-obsidian](https://github.com/AgriciDaniel/claude-obsidian) | Markdown | Sí | Claude Code | Claude Code | No lo menciona |
@@ -90,7 +90,7 @@ Elige basic-memory si quieres hoy una memoria pensada primero para MCP, qmd si s
 
 - Archivar el inbox necesita un agente: OpenCode o Claude Code, con un modelo local o en la nube.
 - `kb ask` y el archivado son tan privados como el modelo que elijas; `kb status` muestra cuál.
-- Todavía no hay servidor MCP; los agentes usan KeyBrain con su skill y el comando `kb`.
+- El servidor MCP es solo local (stdio) y necesita Python 3.11 o más nuevo; un servidor compartido por red está planeado.
 - En macOS, cron no llega a un vault en un disco externo, iCloud o Documentos; ahí KeyBrain archiva el inbox en segundo plano mientras usas `kb` en una terminal.
 
 ## Más información

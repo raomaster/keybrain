@@ -228,6 +228,8 @@ Configuración
   kb obsidian             plugin de Obsidian: guardar, buscar y procesar (install | remove)
   kb hermes-memory        KeyBrain como memoria de Hermes (status | on | off)
   kb update-skills        refrescar las skills de tus agentes
+  kb connect              agregar KeyBrain (MCP) a tus agentes (--read-only, --remove, --list)
+  kb mcp                  servidor MCP por stdio para agentes (--read-only, --check)
   kb open                 abrir el vault
 
 Mantenimiento
@@ -258,6 +260,8 @@ Setup
   kb obsidian             Obsidian plugin: save, search and process (install | remove)
   kb hermes-memory        KeyBrain as Hermes memory (status | on | off)
   kb update-skills        refresh the skills installed in your agents
+  kb connect              add KeyBrain (MCP) to your agents (--read-only, --remove, --list)
+  kb mcp                  MCP server over stdio for agents (--read-only, --check)
   kb open                 open the vault
 
 Maintenance
@@ -286,6 +290,24 @@ if [ "${1:-}" = "init" ]; then
     esac
   done
 fi
+
+# `kb connect` and `kb mcp` alone or with options are commands; with other
+# words (`kb connect with Ana tomorrow`) they are still saved as a note.
+KB_AGENT_CMD=false
+case "${1:-}" in
+  connect|mcp)
+    KB_AGENT_CMD=true
+    skip_value=false
+    for arg in "${@:2}"; do
+      if [ "$skip_value" = true ]; then skip_value=false; continue; fi
+      case "$arg" in
+        --agent) skip_value=true ;;
+        -*) ;;
+        *) KB_AGENT_CMD=false ;;
+      esac
+    done
+    ;;
+esac
 
 # `kb help`, `kb -h` and `kb --help` alone show every command. With more
 # words, `kb help ...` is still saved as a note, as before.
@@ -460,6 +482,19 @@ case "${1:-}" in
     require_vault
     require_script kb_init.py
     KB_VAULT_SOURCE="$VAULT_SOURCE" exec "$(kb_python)" "$VAULT/bin/kb_init.py" "$@"
+    ;;
+
+  connect|mcp)
+    if [ "$KB_AGENT_CMD" = false ]; then
+      save_note "$@"
+      exit 0
+    fi
+    script=kb_connect.py
+    [ "$1" = mcp ] && script=kb_mcp.py
+    shift
+    require_vault
+    require_script "$script"
+    exec "$(kb_python)" "$VAULT/bin/$script" "$@"
     ;;
 
   hermes-memory)

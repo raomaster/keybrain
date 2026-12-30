@@ -79,6 +79,16 @@ switch ($Command) {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_cli.py" get-note @KbArgs
         exit $LASTEXITCODE
     }
+    "connect" {
+        $env:KB_VAULT = $VAULT
+        & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_connect.py" @KbArgs
+        exit $LASTEXITCODE
+    }
+    "mcp" {
+        $env:KB_VAULT = $VAULT
+        & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_mcp.py" @KbArgs
+        exit $LASTEXITCODE
+    }
     "hermes-memory" {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_hermes_memory.py" @KbArgs
         exit $LASTEXITCODE

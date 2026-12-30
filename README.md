@@ -66,7 +66,7 @@ Without a terminal:
 
 - **In Obsidian:** save a note or link, search, ask your notes, see KeyBrain's status and repair what is safe. [Plugin guide](setup/obsidian-plugin/README.md).
 - **From your phone:** Obsidian's Quick capture (text or voice), or a message to Hermes on Telegram, WhatsApp or Signal. [Capture from your phone](docs/use-cases/09-capture-from-your-phone.md).
-- **From your agent:** ask "search my KB for…" or "save this to KeyBrain". The skill uses `kb` with `--json` and token limits, so results fit in the agent's context.
+- **From your agent:** ask "search my KB for…" or "save this to KeyBrain". `kb connect` adds KeyBrain as an MCP server to the agents it finds ([details](docs/guide.md#agents-over-mcp)); agents without MCP use the skill, which runs `kb` with `--json` and token limits.
 
 `kb help` and the Obsidian plugin speak English or Spanish, following your system.
 
@@ -76,7 +76,7 @@ KeyBrain is not the only take on agent memory. Here is where each project stands
 
 | | Your notes | Inbox that files itself | Works with | Needs a paid key or plan | MCP server |
 |---|---|---|---|---|---|
-| **KeyBrain** | Markdown | Yes | 10 agents + Obsidian | No, with a local model | Not yet ([planned](docs/superpowers/specs/2026-12-30-positioning.md)) |
+| **KeyBrain** | Markdown | Yes | 10 agents + Obsidian | No, with a local model | Yes, stdio (`kb connect`) |
 | [basic-memory](https://github.com/basicmachines-co/basic-memory) | Markdown | No, the agent writes notes | Any MCP client | No | Yes |
 | [qmd](https://github.com/tobi/qmd) | Your Markdown, indexed | No, search only | Any MCP client | No | Yes |
 | [claude-obsidian](https://github.com/AgriciDaniel/claude-obsidian) | Markdown | Yes | Claude Code | Claude Code | Not mentioned |
@@ -90,7 +90,7 @@ Pick basic-memory if you want an MCP-first memory today, qmd if you only need fa
 
 - Filing the inbox needs an agent: OpenCode or Claude Code, with a local or cloud model.
 - `kb ask` and filing are only as private as the model you choose; `kb status` shows which.
-- No MCP server yet; agents use KeyBrain through its skill and the `kb` command.
+- The MCP server is local only (stdio) and needs Python 3.11 or newer; a shared server over the network is planned.
 - On macOS, cron can't reach a vault on an external disk, iCloud or Documents; there KeyBrain files the inbox in the background while you use `kb` in a terminal.
 
 ## Learn more

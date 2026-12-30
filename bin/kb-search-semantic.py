@@ -204,50 +204,84 @@ def emit_json(payload: dict) -> None:
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
+class SearchError(Exception):
+    """The search could not run; the message says which command fixes it."""
+
+    def __init__(self, message: str, payload: dict):
+        super().__init__(message)
+        self.payload = payload
+
+
+_CLIENT = {}
+
+
+def open_index(model: str = None, quiet: bool = False):
+    """Return (collection, embedder, model used), reusing the client in a long run."""
+    import chromadb
+    client = _CLIENT.get(str(DB_PATH))
+    if client is None:
+        client = chromadb.PersistentClient(path=str(DB_PATH))
+        _CLIENT[str(DB_PATH)] = client
+    return open_collection(client, model, quiet)
+
+
+def run_search(query: str, n_results: int = 6, doc_type: str = None,
+               min_score: float = None, unique_files: bool = False,
+               max_tokens: int = None, preview_chars: int = 600,
+               hybrid: bool = False, model: str = None, as_json: bool = True) -> dict:
+    """Run a search and return the JSON payload; raise SearchError when it can't run.
+
+    Used by `kb mcp` (bin/kb_core.py), which keeps one process open between calls.
+    """
+    if kb_paths is not None:
+        kb_paths.import_chromadb(as_json)
+    if not DB_PATH.exists():
+        raise SearchError(
+            "ChromaDB not initialized: the search index is not built yet. Fix: kb index",
+            {"query": query, "results": [],
+             "error": "ChromaDB not initialized: the search index is not built yet. Fix: kb index"})
+    col, embedder, model_used = open_index(model, quiet=False)
+    total = col.count()
+    if total == 0:
+        raise SearchError("Index is empty. Run: kb index",
+                          {"query": query, "results": [], "total_indexed": 0,
+                           "error": "Index is empty. Run: kb index"})
+    hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid,
+                      embedder)
+    hits = apply_budget(hits, preview_chars, max_tokens)
+    payload = {"query": query, "results": hits, "total_indexed": total}
+    if hybrid:
+        payload["mode"] = mode
+    if model:
+        payload["model"] = model_used or "default"
+    return payload
+
+
 def search(query: str, n_results: int = 6, doc_type: str = None,
            as_json: bool = False, min_score: float = None, unique_files: bool = False,
            max_tokens: int = None, preview_chars: int = 600,
            hybrid: bool = False, model: str = None) -> None:
-    if kb_paths is not None:
-        chromadb = kb_paths.import_chromadb(as_json)
-    else:
-        import chromadb
-    if not DB_PATH.exists():
+    try:
+        payload = run_search(query, n_results, doc_type, min_score, unique_files,
+                             max_tokens, preview_chars, hybrid, model, as_json=as_json)
+    except SearchError as exc:
+        empty = exc.payload.get("total_indexed") == 0
         if as_json:
-            emit_json({"query": query, "results": [], "error": "ChromaDB not initialized: the search index is not built yet. Fix: kb index"})
+            emit_json(exc.payload)
         else:
-            print("ERROR: ChromaDB not initialized: the search index is not built yet. Fix: kb index")
-        sys.exit(1)
-
-    client = chromadb.PersistentClient(path=str(DB_PATH))
-    col, embedder, model_used = open_collection(client, model)
-    total = col.count()
-
-    if total == 0:
-        if as_json:
-            emit_json({"query": query, "results": [], "total_indexed": 0, "error": "Index is empty. Run: kb index"})
-        else:
-            print("Index is empty. Run: kb index")
-        sys.exit(0)
-
-    hits, mode = find(col, query, n_results, doc_type, min_score, unique_files, hybrid,
-                      embedder)
-    hits = apply_budget(hits, preview_chars, max_tokens)
+            print(str(exc) if empty else f"ERROR: {exc}")
+        sys.exit(0 if empty else 1)
 
     if as_json:
-        payload = {"query": query, "results": hits, "total_indexed": total}
-        if hybrid:
-            payload["mode"] = mode
-        if model:
-            payload["model"] = model_used or "default"
         emit_json(payload)
         return
 
+    hits = payload["results"]
     if not hits:
         print(f"No results for: {query}")
         return
 
-    print_text(query, hits, total)
+    print_text(query, hits, payload["total_indexed"])
 
 
 if __name__ == "__main__":
