@@ -226,3 +226,125 @@ kb_unique_path() {
   done
   printf '%s' "$path"
 }
+
+# ---------------------------------------------------------------------------
+# Cron run marks. Each KeyBrain cron line ends with
+#   ; echo $? > '<state>/cron-<job>.last'
+# the same "ping after the command" that healthchecks.io and Cronitor use, kept
+# in a local file: its time is the job's last run and its content the exit
+# code. It is written even when cron could not open the script (a vault on a
+# disk that macOS keeps cron out of), and a mark that gets old means cron
+# stopped. `kb cron install` and the migration write "never" first, so a job
+# that has never run shows up too.
+
+# kb_cron_job <line> → process or dream for a KeyBrain cron line.
+kb_cron_job() {
+  case "$1" in
+    *process-inbox.sh*) printf 'process' ;;
+    *kb-dream*) printf 'dream' ;;
+  esac
+}
+
+# kb_cron_mark_suffix <file> → what ends a cron line to record its runs.
+kb_cron_mark_suffix() {
+  printf "; echo \$? > '%s'" "$1"
+}
+
+# kb_cron_mark_of <line> → the run mark file a cron line writes, if any.
+kb_cron_mark_of() {
+  local re="echo \\\$\\? > '([^']+\\.last)'"
+  [[ "$1" =~ $re ]] && printf '%s' "${BASH_REMATCH[1]}"
+}
+
+# kb_cron_interval <line> → seconds between runs for the usual schedules.
+kb_cron_interval() {
+  local m h dom mon dow
+  case "$1" in
+    @hourly*) printf 3600; return 0 ;;
+    @daily*|@midnight*) printf 86400; return 0 ;;
+    @weekly*) printf 604800; return 0 ;;
+    @*) return 0 ;;
+  esac
+  read -r m h dom mon dow _ <<< "$1"
+  [ "$dom $mon $dow" = "* * *" ] || return 0
+  if [ "$h" = "*" ]; then
+    [[ "$m" =~ ^\*/([0-9]+)$ ]] && { printf '%s' $(( 10#${BASH_REMATCH[1]} * 60 )); return 0; }
+    [ "$m" = "*" ] && { printf 60; return 0; }
+    [[ "$m" =~ ^[0-9]+$ ]] && printf 3600
+    return 0
+  fi
+  [[ "$h" =~ ^[0-9]+$ && "$m" =~ ^[0-9]+$ ]] && printf 86400
+  return 0
+}
+
+# kb_human_age <seconds> → "5 min", "3 h", "2 days".
+kb_human_age() {
+  local s="$1"
+  if [ "$s" -lt 120 ]; then printf '%s s' "$s"
+  elif [ "$s" -lt 7200 ]; then printf '%s min' $(( s / 60 ))
+  elif [ "$s" -lt 172800 ]; then printf '%s h' $(( s / 3600 ))
+  else printf '%s days' $(( s / 86400 ))
+  fi
+}
+
+# kb_cron_last <line> → "<level>|<message>" about the job's last run, where
+# level is ok, warn or info.
+kb_cron_last() {
+  local line="$1" mark code t now age interval log last msg late=false
+  if ! mark=$(kb_cron_mark_of "$line"); then
+    printf 'info|runs are not recorded yet; any kb command from your terminal adds that to this line\n'
+    return 0
+  fi
+  if [ ! -f "$mark" ]; then
+    printf 'info|no run recorded yet\n'
+    return 0
+  fi
+  code=$(head -n 1 "$mark" 2>/dev/null | tr -d '[:space:]')
+  t=$(date -r "$mark" +%s 2>/dev/null || echo 0)
+  now=$(date +%s)
+  age=$(( now - t ))
+  [ "$age" -lt 0 ] && age=0
+  interval=$(kb_cron_interval "$line")
+  [ -n "$interval" ] && [ "$age" -gt $(( interval * 2 + 600 )) ] && late=true
+  if [ "$code" = "never" ]; then
+    if [ "$late" = true ]; then
+      printf 'warn|cron has not run this job since it was set up %s ago; check that cron is running on this computer\n' "$(kb_human_age "$age")"
+    else
+      printf 'info|set up %s ago; no run yet\n' "$(kb_human_age "$age")"
+    fi
+    return 0
+  fi
+  if [ "$code" = "0" ]; then
+    if [ "$late" = true ]; then
+      printf 'warn|last run %s ago, but it should run every %s; cron may have stopped\n' \
+        "$(kb_human_age "$age")" "$(kb_human_age "$interval")"
+    else
+      printf 'ok|last run %s ago, finished fine\n' "$(kb_human_age "$age")"
+    fi
+    return 0
+  fi
+  msg="last run $(kb_human_age "$age") ago failed (exit ${code:-?})"
+  [ "$late" = true ] && msg="$msg, and cron has not run it since"
+  local re=">> '([^']+)'"
+  if [[ "$line" =~ $re ]]; then
+    log="${BASH_REMATCH[1]}"
+    last=$(tail -n 1 "$log" 2>/dev/null | cut -c1-200 || true)
+    [ -n "$last" ] && msg="$msg: $last"
+  fi
+  case "$code" in
+    126|127)
+      msg="$msg. Cron could not run a command"
+      if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+        msg="$msg; macOS keeps cron out of external disks, iCloud, Google Drive, Documents, Desktop and Downloads unless cron has Full Disk Access (System Settings > Privacy & Security)"
+      fi
+      ;;
+  esac
+  printf 'warn|%s\n' "$msg"
+}
+
+# kb_cron_mark_never <file>: a job set up but not run yet (keeps a real result).
+kb_cron_mark_never() {
+  [ -f "$1" ] && return 0
+  mkdir -p "$(dirname "$1")" 2>/dev/null && printf 'never\n' > "$1" 2>/dev/null
+  return 0
+}

@@ -109,7 +109,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb get-note <path>` | Print one note of the vault (`--max-tokens N` to cut it, `--json` for path, title, size and content) |
 | `kb doctor` | Check installation health without changing files |
 | `kb doctor --fix` | Repair what is safe to repair (missing vault folders, an empty wiki index, commands that lost their executable bit), then check. Never deletes or overwrites a file |
-| `kb cron status` | Verify process/dream cron jobs and the configured processing model |
+| `kb cron status` | Verify process/dream cron jobs, the configured processing model and each job's last run |
 | `kb cron print` | Generate safe cron entries for process/dream jobs |
 | `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `update-backup/` of this computer's state folder, and changes nothing if the download fails. From 0.6.0 on it checks the release package against its published SHA-256 checksums and stops if they don't match |
 | `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
@@ -228,6 +228,10 @@ It holds `update-backup/`, `skills-backup/`, `init-backup/`, `inbox-archive/`, `
 KeyBrain 0.5.x kept these in the vault's `logs/` and `inbox/.archive/`. From 0.6.0 on, KeyBrain moves them by itself after `kb update`: each one is copied, compared and only then removed from the vault, and your notes are never touched. Run from a terminal, `kb` also points KeyBrain's own crontab lines at the new log folder, keeping a copy of the old crontab in `crontab-backup/`. `KB_MIGRATE=false` turns the move off, and `KB_MIGRATE_CRONTAB=false` leaves the crontab alone.
 
 Only one inbox run works at a time: if cron starts a run while another is still processing, the new one logs that and exits.
+
+### Knowing when cron fails
+
+Each KeyBrain cron line ends with `; echo $? > '<state>/cron-<job>.last'`, so the state folder records when each job last ran and how it ended. It is written even when cron could not open the script, for example when macOS keeps cron out of an external disk, iCloud, Google Drive, Documents, Desktop or Downloads. `kb cron status` and `kb doctor` read it and warn when the last run failed (with the last line of its log), when a job never ran after it was set up, or when runs stopped. This is the "ping after the command" that [healthchecks.io](https://healthchecks.io/docs/monitoring_cron_jobs/) and similar monitors use, kept in a local file. Crontab lines from earlier versions get it the next time you run `kb` from a terminal, with a copy of the old crontab.
 
 ### Compact search for agents
 

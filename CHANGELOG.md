@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Cron run marks: each KeyBrain cron line records when it last ran and how it ended in this computer's state folder (`cron-process.last`, `cron-dream.last`). `kb cron status` and `kb doctor` warn when the last run failed, showing the last line of its log, when a job never ran after it was set up, or when cron stopped running it. It also catches the case where cron cannot open the script at all, as when macOS keeps cron out of the vault's disk. Existing crontab lines get the mark the next time `kb` runs from a terminal (KeyBrain's own lines only, with a copy of the old crontab); nothing else changes.
+
 ## [0.6.0] - 2026-12-30
 Backward compatible: `kb update` is still all you need, from 0.5.1, 0.5.0 or 0.4.1.
 

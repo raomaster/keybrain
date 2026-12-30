@@ -46,6 +46,8 @@ Options:
 
 Notes:
   Cron logs go to this computer's KeyBrain state folder, not the vault.
+  Each line also records its last run there (cron-<job>.last), so
+  kb cron status and kb doctor can tell when cron fails or stops.
   KB_VENV and KB_CHROMADB are added to the inbox job when they are set, so
   cron uses the same environment and index as your terminal.
   kb-dream is deterministic and does not call an LLM. Model settings apply to
@@ -102,26 +104,42 @@ log_dir() {
   fi
 }
 
+# mark_suffix <job> → "; echo $? > '<logs>/cron-<job>.last'": records each
+# run's time and exit code, also when cron can't open the script.
+mark_suffix() {
+  printf "; echo \$? > %s" "$(quote "$(log_dir)/cron-$1.last")"
+}
+
 render_cron() {
   local logs
   logs=$(log_dir)
   echo "# BEGIN KEYBRAIN CRON"
   if [ "$ENABLE_PROCESS" = true ]; then
-    printf "%s %s%s >> %s 2>&1\n" \
+    printf "%s %s%s >> %s 2>&1%s\n" \
       "$PROCESS_SCHEDULE" \
       "$(process_env)" \
       "$(quote "$VAULT/bin/process-inbox.sh")" \
-      "$(quote "$logs/cron-process.log")"
+      "$(quote "$logs/cron-process.log")" \
+      "$(mark_suffix process)"
   fi
   if [ "$ENABLE_DREAM" = true ]; then
-    printf "%s KB_VAULT=%s %s --days %s >> %s 2>&1\n" \
+    printf "%s KB_VAULT=%s %s --days %s >> %s 2>&1%s\n" \
       "$DREAM_SCHEDULE" \
       "$(quote "$VAULT")" \
       "$(quote "$VAULT/bin/kb-dream")" \
       "$DREAM_DAYS" \
-      "$(quote "$logs/cron-dream.log")"
+      "$(quote "$logs/cron-dream.log")" \
+      "$(mark_suffix dream)"
   fi
   echo "# END KEYBRAIN CRON"
+}
+
+# show_last_run <line>: the job's last run, from its run mark.
+show_last_run() {
+  local result
+  declare -F kb_cron_last >/dev/null || return 0
+  result=$(kb_cron_last "$1")
+  echo "    last run: ${result#*|}"
 }
 
 load_crontab() {
@@ -188,6 +206,7 @@ status() {
     [ -n "$variant" ] && echo "    variant: $variant"
     [ -n "$effort" ] && echo "    effort: $effort"
     [ -n "$budget" ] && echo "    max budget: \$$budget"
+    show_last_run "$process_line"
   else
     echo "  process-inbox: missing"
   fi
@@ -197,6 +216,7 @@ status() {
     echo "  kb-dream: configured"
     echo "    line: $dream_line"
     echo "    model: none (deterministic; no LLM call)"
+    show_last_run "$dream_line"
   else
     echo "  kb-dream: missing"
     echo "    model: none (deterministic; no LLM call)"
@@ -233,6 +253,10 @@ install_cron() {
   fi
 
   write_crontab "$next"
+  if declare -F kb_cron_mark_never >/dev/null; then
+    [ "$ENABLE_PROCESS" = true ] && kb_cron_mark_never "$(log_dir)/cron-process.last"
+    [ "$ENABLE_DREAM" = true ] && kb_cron_mark_never "$(log_dir)/cron-dream.last"
+  fi
   echo "KeyBrain cron installed."
 }
 

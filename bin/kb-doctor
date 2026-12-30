@@ -201,19 +201,36 @@ check_agent() {
   fi
 }
 
+# report_last_run <name> <line>: what the job's run mark says.
+report_last_run() {
+  local result level
+  declare -F kb_cron_last >/dev/null || return 0
+  result=$(kb_cron_last "$2")
+  level="${result%%|*}"
+  if [ "$level" = "warn" ]; then
+    warn "$1: ${result#*|}"
+  else
+    ok "$1: ${result#*|}"
+  fi
+}
+
 check_cron() {
-  local cron_text
+  local cron_text line
   echo ""
   echo "Cron"
   cron_text="$(load_crontab)"
-  if printf "%s\n" "$cron_text" | grep -E 'process-inbox\.sh' | grep -v '^[[:space:]]*#' >/dev/null 2>&1; then
+  line=$(printf "%s\n" "$cron_text" | grep -E 'process-inbox\.sh' | grep -v '^[[:space:]]*#' | head -1 || true)
+  if [ -n "$line" ]; then
     ok "process-inbox cron found"
+    report_last_run "process-inbox" "$line"
   else
     warn "process-inbox cron missing; generate one with kb cron print"
   fi
 
-  if printf "%s\n" "$cron_text" | grep -E 'kb-dream' | grep -v '^[[:space:]]*#' >/dev/null 2>&1; then
+  line=$(printf "%s\n" "$cron_text" | grep -E 'kb-dream' | grep -v '^[[:space:]]*#' | head -1 || true)
+  if [ -n "$line" ]; then
     ok "kb-dream cron found"
+    report_last_run "kb-dream" "$line"
   else
     warn "kb-dream cron missing; generate one with kb cron print"
   fi
