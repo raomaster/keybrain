@@ -125,6 +125,7 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
 | `kb hermes-memory` | KeyBrain as Hermes' memory provider: `status`, `on` (explains the costs and asks first) or `off`. Off by default |
 | `kb obsidian` | Show whether KeyBrain for Obsidian is installed and on; `install` and `remove` |
+| `kb review` | Notes the inbox processor filed that wait for your review (`ok <note>`, `ok --all`, `on`, `off`, `status`, `--json`). Off until you run `kb review on` |
 | `kb connect` | Add KeyBrain's MCP server to the agents on this computer (`--agent NAME`, `--read-only`, `--remove`, `--dry-run`, `--list`). See [Agents over MCP](#agents-over-mcp) |
 | `kb mcp` | KeyBrain as an MCP server over stdio, started by your agent (`--read-only`; `--check` says if it works) |
 | `kb help` | Every command, in groups (`kb` alone shows the few most people need). In Spanish when your terminal is |
@@ -140,6 +141,22 @@ KeyBrain installs a universal `keybrain` skill for coding agents. Ask naturally:
 | "guarda esto en KeyBrain" | Save durable content to the inbox |
 | "procesa mi KB" | Run the configured inbox processor |
 | "revisa la salud de mi vault" | Check structure, indexes, and pending inbox files |
+
+### Review before you rely on it
+
+An agent files your inbox, and what it reads may come from strangers. If you want to look at what it filed before you count on it, turn on the review step:
+
+```bash
+kb review on            # from now on, filed notes wait for your review
+kb review               # list them
+kb review ok raw/articles/2026-12-30-some-article.md
+kb review ok --all      # approve every one
+kb review off           # stop marking new notes
+```
+
+With review on, every note the processor creates or changes in `raw/`, `decisions/`, `conversations/` or `wiki/` gets `review: pending` in its frontmatter (the wiki index is left out, since every run changes it). In Obsidian it shows as a property; deleting it approves the note, same as `kb review ok`. `kb status` says how many notes wait.
+
+Notes stay where the processor filed them, so links, search and `kb ask` work before and after the review; agents are told to mention when an answer relies on a note that hasn't been reviewed. This follows the inbox tag of [Paperless-ngx](https://docs.paperless-ngx.com/usage/), which marks new documents until you have looked at them, rather than a separate folder that notes would have to move out of. Why: [decision record](superpowers/specs/2026-12-30-review.md).
 
 ### Agents over MCP
 
@@ -244,6 +261,7 @@ number of notes, minimum relevance and timeout can be changed; see
 | `KB_PROCESS_MAX_BUDGET_USD` | unset | Claude Code print-mode spend cap |
 | `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
 | `KB_EMBED_MODEL` | `default` | `multilingual-e5-small` uses a multilingual model in its own index (see below); also read from `~/.config/keybrain/embed-model` |
+| `KB_PROCESS_REVIEW` | `false` | `true` marks every note the inbox processor creates or changes with `review: pending` until you approve it. `kb review on` saves it in this computer's config. See [Review before you rely on it](#review-before-you-rely-on-it) |
 | `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `inbox-processed/` of this computer's state folder instead of deleted |
 | `KB_PROCESS_ARCHIVE` | `true` | Before the agent runs, copy the inbox files to `inbox-archive/<timestamp>/` in this computer's state folder so a file the agent deletes or rewrites by mistake can be recovered. `false` turns it off. The copies are not processed or indexed; delete old ones when you no longer need them |
 | `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |

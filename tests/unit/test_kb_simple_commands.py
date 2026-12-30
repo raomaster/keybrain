@@ -141,3 +141,24 @@ def test_connect_with_other_words_is_still_a_note(tmp_path):
     assert result.returncode == 0
     (note,) = (vault / "inbox").glob("*.md")
     assert note.read_text().strip() == "connect with Ana tomorrow"
+
+
+def test_review_runs_its_script(tmp_path):
+    vault = make_vault(tmp_path)
+    (vault / "bin" / "kb_review.py").write_text(PY_RECORDER)
+    record = tmp_path / "called"
+    for args in (["review"], ["review", "ok", "--all"], ["review", "on"], ["review", "--json"]):
+        result = run_kb(args, vault, record=record)
+        assert result.returncode == 0, result.stderr
+        called = record.read_text().splitlines()
+        assert called[0].endswith("bin/kb_review.py")
+        assert called[1:] == args[1:]
+    assert list((vault / "inbox").glob("*.md")) == []
+
+
+def test_review_with_other_words_is_still_a_note(tmp_path):
+    vault = make_vault(tmp_path)
+    result = run_kb(["review", "the", "Q3", "numbers"], vault)
+    assert result.returncode == 0
+    (note,) = (vault / "inbox").glob("*.md")
+    assert note.read_text().strip() == "review the Q3 numbers"

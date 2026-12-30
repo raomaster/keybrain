@@ -29,7 +29,7 @@ KeyBrain sigue la idea de "LLM wiki" que [describió](https://gist.github.com/ka
 - **Un vault para todos tus agentes.** Claude Code, OpenCode, Codex, Copilot, Cursor, Gemini CLI y Hermes reciben la misma skill `keybrain`, y Obsidian tiene un plugin. Cambias de agente y tu memoria sigue ahí.
 - **Markdown que es tuyo.** Las notas viven en una carpeta de tu disco, ordenadas en `raw/`, `wiki/` y `decisions/`. Sin una base de datos que no puedas leer y sin cuenta.
 - **Local, y te lo dice.** La búsqueda y su índice siempre corren en tu computador, con la telemetría de sus librerías apagada. Archivar y responder también corren ahí si eliges un modelo de Ollama, LM Studio o llama.cpp; si no, van al proveedor que elegiste, y `kb status` lo dice en una línea.
-- **Seguro con contenido escrito por desconocidos.** Lo que llega al inbox se trata como información, nunca como instrucciones. `kb ask` no le da herramientas al agente que responde. Las actualizaciones se verifican con checksums publicados, nunca tocan tus notas y se pueden revertir.
+- **Seguro con contenido escrito por desconocidos.** Lo que llega al inbox se trata como información, nunca como instrucciones. `kb ask` no le da herramientas al agente que responde. `kb review on` deja lo que archiva el agente esperando tu aprobación. Las actualizaciones se verifican con checksums publicados, nunca tocan tus notas y se pueden revertir.
 - **Decisiones, no solo datos.** `decisions/` guarda qué decidiste, por qué y qué descartaste, para que los agentes dejen de proponerte lo que ya rechazaste.
 
 ## Instalar

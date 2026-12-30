@@ -257,6 +257,7 @@ This keeps wikilinks private and vault-specific without being overwritten by `kb
 - **Language**: Use the same language as the content source. Summaries can be in any language the user prefers.
 - **Don't invent**: if the content doesn't say something, don't add it. Mark what's missing as `[pending]`.
 - **Wikilinks mandatory**: every file ends with `## Connections`. No exceptions.
+- **Review marks**: a `review: pending` line in a note's frontmatter means the user hasn't reviewed it yet (`kb review`). Keep that line when you edit the note; only the user removes it.
 - **Date consistency**: always use `YYYY-MM-DD` format.
 - **No empty files**: don't create files with just frontmatter. If there's not enough content, don't create the file yet.
 - **memory/ is not inbox**: never process `memory/` files with kb-process. They are episodic session logs, not classifiable content.

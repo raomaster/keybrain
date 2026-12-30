@@ -93,7 +93,17 @@ def status_data(vault: Path = None) -> dict:
         "process_agent": os.environ.get("KB_PROCESS_AGENT") or "opencode",
         "privacy": kb_paths.privacy() if kb_paths else None,
         "state_dir": str(state) if state else None,
+        "review": review_data(vault),
     }
+
+
+def review_data(vault: Path):
+    """Whether filed notes wait for review (kb review), or None without kb_review.py."""
+    try:
+        import kb_review
+    except ImportError:
+        return None
+    return {"enabled": kb_review.enabled(vault), "pending": len(kb_review.pending(vault))}
 
 
 def cmd_status(args) -> int:

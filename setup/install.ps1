@@ -260,6 +260,11 @@ switch (`$Command) {
         & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_cli.py" get-note @KbArgs
         exit `$LASTEXITCODE
     }
+    "review" {
+        `$env:KB_VAULT = `$VAULT
+        & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_review.py" @KbArgs
+        exit `$LASTEXITCODE
+    }
     "connect" {
         `$env:KB_VAULT = `$VAULT
         & "`$VENV\Scripts\python.exe" "`$VAULT\bin\kb_connect.py" @KbArgs
