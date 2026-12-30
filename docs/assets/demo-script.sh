@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-cd /home/you/Knowledge
+# Records docs/assets/demo.cast: asciinema rec -c docs/assets/demo-script.sh, then agg for the GIF.
+cd /home/you/Knowledge || exit 1
 export HOME=/home/you KB_VAULT=/home/you/Knowledge PATH=/home/you/Knowledge/bin:$PATH LANG=en_US.UTF-8 KB_PROCESS_AGENT=opencode KB_PROCESS_MODEL=ollama/qwen3:8b TERM=xterm-256color
 PS="\033[1;36m~/Knowledge\033[0m \033[1;35m❯\033[0m "
 type_cmd() {
