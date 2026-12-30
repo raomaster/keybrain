@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+Backward compatible: `kb update` is still all you need, from 0.7.0, 0.6.0, 0.5.1, 0.5.0 or 0.4.1.
+
+### Upgrade notes
+- Updating never touches your notes, and everything new is off until you turn it on: the MCP server (`kb connect`), review (`kb review on`), team mode (`kb use`, `kb policy`, `kb read-only`).
+- The first `kb` command after updating installs the new Python packages in KeyBrain's venv once (the MCP SDK among them), in about a second when nothing is missing. The MCP server needs Python 3.11 or newer; with an older Python every `kb` command and the skill keep working, and `kb doctor` says what to do.
+- The next `kb index` takes KeyBrain's own docs (README, CHANGELOG, the guide) out of your search index by itself.
+- Vaults that Obsidian has opened get KeyBrain for Obsidian; the first time, Obsidian asks you to turn on community plugins. `KB_OBSIDIAN_PLUGIN=false` skips it.
+- In a git vault, the first `kb policy set` adds `!.keybrain/policy` to `.gitignore` when the rules would otherwise be ignored, so they reach your other computers. Nothing else in the file changes.
+
 ### Added
 - Team mode, three switches that are off until someone turns them on. `kb use <vault>` in a project folder makes `kb` use that vault there and below (`.keybrain-vault`, found by walking up like pyenv's `.python-version`; a relative path can be committed in a repo, and a pointer only counts once `kb use` has trusted its vault on this computer, so a cloned repo can't send your notes elsewhere). `kb policy` keeps the vault's rules in `.keybrain/policy`, synced and committed with it: `local_only`, `allowed_models`, `denied_models` and `review`; the inbox processor and `kb ask` check them before the agent starts and stop with the reason and the fix, and `kb status` and `kb doctor` show them. `kb read-only on` makes a computer only search and read: saving, adding and processing refuse, and the MCP server leaves out `save`. Why: [decision record](docs/superpowers/specs/2026-12-30-team-mode.md).
 - Review before you rely on it: `kb review on` makes the inbox processor mark every note it creates or changes with `review: pending` in its frontmatter. `kb review` lists them, `kb review ok <note>` or `--all` approves them, and deleting the property in Obsidian does the same. Notes stay where they were filed, so links and search keep working. `kb status` says how many wait, and agents are told to say when an answer relies on a note nobody has reviewed. Off by default; `kb review off` stops it.
