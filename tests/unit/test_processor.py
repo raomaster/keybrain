@@ -264,3 +264,37 @@ def test_kb_process_on_another_computer_explains(tmp_path):
     assert r.returncode == 1
     assert "kb process --here" in r.stderr and "kb processor here" in r.stderr
     assert (vault / "inbox" / "nueva.md").exists()
+
+
+def test_saving_the_first_note_starts_the_background_run(tmp_path, kb_state):
+    vault = make_vault(tmp_path)
+    fake, prompt = fake_agent(tmp_path)
+    crontab = Path(os.environ["KB_CRONTAB_FILE"])
+    crontab.parent.mkdir(parents=True, exist_ok=True)
+    mark = tmp_path / "cron-process.last"
+    mark.write_text("126\n")
+    crontab.write_text(cron_line(vault, mark) + "\n")
+    r, err = kb_in_terminal(vault, fake, "la primera idea")
+    assert r.returncode == 0, err
+    assert "processing the inbox in the background" in err
+    assert wait_for(lambda: prompt.exists())
+
+
+def test_migration_lets_git_keep_the_processor_file(tmp_path):
+    vault = make_vault(tmp_path)
+    (vault / ".gitignore").write_text("logs/\n# Vault id\n.keybrain/\n.env\n")
+    r = subprocess.run(["bash", str(vault / "bin" / "kb-migrate")], capture_output=True, text=True,
+                       env=env_for(vault))
+    assert r.returncode == 0, r.stderr
+    text = (vault / ".gitignore").read_text()
+    assert text == "logs/\n# Vault id\n.keybrain/*\n!.keybrain/processor\n.env\n"
+    subprocess.run(["git", "init", "-q"], cwd=vault)
+    (vault / ".keybrain").mkdir(exist_ok=True)
+    (vault / ".keybrain" / "processor").write_text("id=x\n")
+    (vault / ".keybrain" / "id").write_text("abcd1234\n")
+    status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", ".keybrain"],
+                            cwd=vault, capture_output=True, text=True).stdout
+    assert ".keybrain/processor" in status and ".keybrain/id" not in status
+    # A second run changes nothing.
+    subprocess.run(["bash", str(vault / "bin" / "kb-migrate")], env=env_for(vault))
+    assert (vault / ".gitignore").read_text() == text

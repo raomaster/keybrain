@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb cron install` failed on macOS when KeyBrain's cron block was already in the crontab (macOS `awk` refused the block).
 
 ### Added
-- One computer processes the inbox of a vault that syncs between computers. The first one with files to process takes the role (`.keybrain/processor`, synced with the vault); the others skip and say so in their log. `kb processor` shows it, `kb processor here` moves it, `kb process --here` processes once on another computer, and `kb doctor` shows it. A vault used on one computer works as before.
+- One computer processes the inbox of a vault that syncs between computers. The first one with files to process takes the role (`.keybrain/processor`, synced with the vault); the others skip and say so in their log. `kb processor` shows it, `kb processor here` moves it, `kb process --here` processes once on another computer, and `kb doctor` shows it. A vault used on one computer works as before. For git vaults, `.gitignore` now lets git keep `.keybrain/processor` (the next `kb` fixes the line that 0.6.0 installed).
 - Background processing where cron can't reach the vault, as on macOS with the vault on an external disk, iCloud, a cloud drive, Documents, Desktop or Downloads: `kb` used from a terminal starts the inbox run in the background, at most every 15 minutes and 20 files at a time. Only when a cron line for the inbox is installed; `KB_BACKGROUND_PROCESS=false` turns it off.
 - `KB_PROCESS_BATCH=N` processes at most N inbox files per run, oldest first, and leaves the rest for the next run.
 - `kb doctor` and `kb cron status` warn when an inbox run has held the lock for longer than two runs, since later runs skip and still end fine.
