@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KeyBrain: the second brain that works with the AI agent you already use</title>
+<meta name="description" content="Drop anything in the inbox. Your agent files it as plain Markdown. Every agent, and Obsidian, can search it and answer from it, on your computer. Open source, MIT.">
+<meta property="og:title" content="KeyBrain">
+<meta property="og:description" content="The second brain that works with the AI agent you already use. Plain Markdown, local search, one vault for every agent.">
+<meta property="og:image" content="https://raomaster.github.io/keybrain/assets/demo.gif">
+<link rel="icon" href="assets/keybrain-logo.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#fbfbfd; --fg:#1d1d24; --muted:#5b5b6b; --card:#fff; --line:#e4e4ec; --accent:#6d3ae6; --code:#16161d; --codefg:#e8e8f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111117; --fg:#ececf3; --muted:#a2a2b5; --card:#1a1a22; --line:#2c2c38; --accent:#a98bff; --code:#0b0b10; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:var(--bg); }
+  a { color:var(--accent); }
+  .wrap { max-width:960px; margin:0 auto; padding:0 20px; }
+  header { padding:56px 0 24px; text-align:center; }
+  header img.logo { width:72px; height:72px; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.15; margin:16px 0 12px; letter-spacing:-0.02em; }
+  .lede { font-size:19px; color:var(--muted); max-width:680px; margin:0 auto 24px; }
+  .cta { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .btn { display:inline-block; padding:10px 18px; border-radius:10px; text-decoration:none; font-weight:600; border:1px solid var(--line); color:var(--fg); background:var(--card); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .demo { margin:32px auto 8px; max-width:820px; }
+  .demo img { width:100%; border-radius:12px; border:1px solid var(--line); display:block; }
+  section { padding:36px 0; border-top:1px solid var(--line); }
+  h2 { font-size:26px; margin:0 0 16px; letter-spacing:-0.01em; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .card h3 { margin:0 0 6px; font-size:17px; }
+  .card p { margin:0; color:var(--muted); font-size:15.5px; }
+  pre { background:var(--code); color:var(--codefg); padding:14px 16px; border-radius:10px; overflow-x:auto; font-size:14.5px; margin:8px 0 4px; position:relative; }
+  pre button { position:absolute; top:8px; right:8px; font:12px system-ui,sans-serif; padding:4px 8px; border-radius:6px; border:1px solid #444; background:#22222c; color:#ddd; cursor:pointer; }
+  .label { font-weight:600; margin-top:14px; display:block; }
+  .note { color:var(--muted); font-size:15px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; }
+  tr.us td { font-weight:600; }
+  .scroll { overflow-x:auto; }
+  footer { padding:32px 0 48px; color:var(--muted); font-size:15px; text-align:center; border-top:1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="logo" src="assets/keybrain-logo.svg" alt="">
+    <h1>The second brain that works with the AI agent you already use</h1>
+    <p class="lede">Drop anything in the inbox. Your agent files it as plain Markdown. Every agent, and Obsidian, can search it and answer from it, on your computer.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Install in one line</a>
+      <a class="btn" href="https://github.com/raomaster/keybrain">GitHub</a>
+      <a class="btn" href="https://github.com/raomaster/keybrain/blob/main/README.es.md">En español</a>
+    </div>
+    <div class="demo"><img src="assets/demo.gif" alt="A terminal: saving a link, searching by meaning and checking where notes go"></div>
+  </header>
+
+  <section>
+    <h2>Why KeyBrain</h2>
+    <p class="note">AI agents start from zero every session. KeyBrain follows the "LLM wiki" idea <a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f">Andrej Karpathy described</a>: raw sources go in, an agent keeps a wiki of them, and you and your agents read it.</p>
+    <div class="grid">
+      <div class="card"><h3>One vault for every agent</h3><p>Claude Code, OpenCode, Codex, Copilot, Cursor, Gemini CLI and Hermes get the same skill. Obsidian gets a plugin. Switch agents; keep your memory.</p></div>
+      <div class="card"><h3>Plain Markdown you own</h3><p>A folder on your disk, organized into raw/, wiki/ and decisions/. No database you can't read, no account.</p></div>
+      <div class="card"><h3>Local, and it tells you</h3><p>Search always runs on your computer. Pick an Ollama, LM Studio or llama.cpp model and filing and answers do too. <code>kb status</code> says where your notes go.</p></div>
+      <div class="card"><h3>Safe with strangers' content</h3><p>What lands in the inbox is information, never instructions. Updates are checked against published checksums, never touch your notes and can be rolled back.</p></div>
+      <div class="card"><h3>Decisions, not only facts</h3><p>decisions/ keeps what you decided, why and what you discarded, so agents stop suggesting what you already ruled out.</p></div>
+      <div class="card"><h3>No terminal needed</h3><p>Save, search, ask and repair from Obsidian. Capture from your phone with Obsidian's Quick capture, or by message through Hermes.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <span class="label">macOS, Linux, WSL2</span>
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash</code></pre>
+    <span class="label">Windows (PowerShell)</span>
+    <pre><code>powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.ps1 | iex"</code></pre>
+    <p class="note">It downloads the latest release, checks its SHA-256 checksum and asks two things: where to keep your notes and which agent files the inbox. Already installed? <code>kb update</code>.</p>
+  </section>
+
+  <section>
+    <h2>What you can do</h2>
+<pre><code>kb "https://example.com/article"          # save a link, an idea or a decision
+kb add report.pdf                         # PDF, Word, Excel, slides, audio, YouTube…
+kb search "why we moved off cron"         # find notes by meaning
+kb ask "what did we decide about cron?"   # an answer from your notes, citing them [1] [2]
+kb status                                 # inbox, last change, where your notes go
+kb doctor --fix                           # each problem comes with the command that fixes it</code></pre>
+  </section>
+
+  <section>
+    <h2>How it compares</h2>
+    <p class="note">From each project's own README, read October to December 2026. <a href="https://github.com/raomaster/keybrain/blob/main/docs/superpowers/specs/2026-12-30-competitors-research.md">Sources and details</a>.</p>
+    <div class="scroll">
+    <table>
+      <tr><th></th><th>Your notes</th><th>Inbox that files itself</th><th>Works with</th><th>Needs a paid key or plan</th><th>MCP server</th></tr>
+      <tr class="us"><td>KeyBrain</td><td>Markdown</td><td>Yes</td><td>10 agents + Obsidian</td><td>No, with a local model</td><td>Not yet</td></tr>
+      <tr><td><a href="https://github.com/basicmachines-co/basic-memory">basic-memory</a></td><td>Markdown</td><td>No, the agent writes notes</td><td>Any MCP client</td><td>No</td><td>Yes</td></tr>
+      <tr><td><a href="https://github.com/tobi/qmd">qmd</a></td><td>Your Markdown, indexed</td><td>No, search only</td><td>Any MCP client</td><td>No</td><td>Yes</td></tr>
+      <tr><td><a href="https://github.com/AgriciDaniel/claude-obsidian">claude-obsidian</a></td><td>Markdown</td><td>Yes</td><td>Claude Code</td><td>Claude Code</td><td>Not mentioned</td></tr>
+      <tr><td><a href="https://github.com/thedotmack/claude-mem">claude-mem</a></td><td>A database</td><td>Records sessions</td><td>Many coding agents</td><td>Its observer does, or a trial</td><td>Yes</td></tr>
+      <tr><td><a href="https://github.com/brianpetro/obsidian-smart-connections">Smart Connections</a></td><td>Markdown</td><td>No</td><td>Obsidian only</td><td>No</td><td>Not mentioned</td></tr>
+      <tr><td><a href="https://github.com/mem0ai/mem0">mem0</a></td><td>A vector database</td><td>Extracts facts</td><td>Through its SDK</td><td>Defaults to OpenAI</td><td>OpenMemory</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Learn more</h2>
+    <div class="grid">
+      <div class="card"><h3><a href="https://github.com/raomaster/keybrain/blob/main/docs/README.md">Docs</a></h3><p>Step by step, in the order most people need them.</p></div>
+      <div class="card"><h3><a href="https://github.com/raomaster/keybrain/blob/main/docs/guide.md">Guide</a></h3><p>Every command, configuration, agents, sync and architecture.</p></div>
+      <div class="card"><h3><a href="https://github.com/raomaster/keybrain/blob/main/SECURITY.md">Security</a></h3><p>The threat model and the rules agents follow.</p></div>
+    </div>
+  </section>
+
+  <footer>KeyBrain is open source under the MIT license · <a href="https://github.com/raomaster/keybrain/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/raomaster/keybrain/releases">Releases</a></footer>
+</div>
+<script>
+  for (const pre of document.querySelectorAll('pre')) {
+    const b = document.createElement('button');
+    b.textContent = 'Copy';
+    b.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(pre.querySelector('code').innerText);
+      b.textContent = 'Copied';
+      setTimeout(() => (b.textContent = 'Copy'), 1500);
+    });
+    pre.appendChild(b);
+  }
+</script>
+</body>
+</html>

@@ -1,35 +1,50 @@
 # Use Case 1: Install KeyBrain from Scratch
 
-**Goal:** Get KeyBrain running on a new machine.
+**Goal:** Get KeyBrain running on a new computer, and see it file a first note.
 
 ## Steps
 
-1. Copy the install prompt from `INSTALL-PROMPT.md`
-2. Paste it to your AI agent (Claude Code, Copilot, Cursor)
-3. The agent will:
-   - Detect your OS (macOS/Linux/Windows)
-   - Ask where to install (default: `~/Knowledge`)
-   - Install dependencies (Git, Node.js, Python 3.12, Obsidian, yt-dlp)
-   - Create the vault structure
-   - Set up ChromaDB
-   - Install skills
-   - Configure permissions
-4. After installation, configure auto-processing:
+1. Run the installer.
+
+   macOS, Linux, WSL2:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash
    ```
-   "Configure a cron job to run $KB_VAULT/bin/process-inbox.sh every 15 minutes."
+   Windows (PowerShell):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.ps1 | iex"
    ```
-5. Check installation health:
+   It downloads the latest release, checks its SHA-256 checksum and asks where to keep your notes (default `~/Knowledge`) and which agent files the inbox (OpenCode or Claude Code).
+
+2. Open a new terminal and choose the model, with an example note if you want to see the result:
+   ```bash
+   kb init
+   ```
+   An Ollama, LM Studio or llama.cpp model keeps your notes on this computer; `kb status` says where they go.
+
+3. Save something and file it:
+   ```bash
+   kb "https://example.com/an-article"
+   kb process
+   ```
+
+4. File the inbox by itself every 15 minutes:
+   ```bash
+   kb cron install
+   ```
+   On a Mac with the vault on an external disk, iCloud or in Documents, cron can't reach it; KeyBrain then files the inbox in the background while you use `kb` in a terminal.
+
+5. Check that everything works. Each problem comes with the command that fixes it:
    ```bash
    kb doctor
+   kb doctor --fix    # repairs what is safe to repair
    ```
-6. Verify or generate cron entries:
-   ```bash
-   kb cron status
-   kb cron print --process-model "anthropic/claude-sonnet-4-5"
-   ```
-7. Verify: `kb status` should show "Inbox: 0 pending file(s)"
+
+## Other ways
+
+- **With your agent:** paste [INSTALL-PROMPT.md](../../INSTALL-PROMPT.md) into Claude Code, Copilot or Cursor and it runs the same installer for you.
+- **No questions:** end the command with `bash -s -- -y` (or `-Yes` on Windows) to take the defaults.
 
 ## Tips
-- On macOS, install Homebrew first if you don't have it
-- On Windows, ensure `winget` is available (install "App Installer" from Microsoft Store)
-- To install in a cloud-synced folder, specify the path when prompted (e.g., `~/Google Drive/Knowledge`)
+- To keep the vault in a synced folder, give that path when asked (for example `~/Google Drive/Knowledge`). See [Cloud sync](../guide.md#cloud-sync) in the guide.
+- Open the vault in [Obsidian](https://obsidian.md) to get the KeyBrain plugin: save, search, ask and status without a terminal.

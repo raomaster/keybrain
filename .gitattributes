@@ -1,0 +1,8 @@
+# Kept in the repository and on the project page, left out of release
+# packages so they don't land in your vault.
+docs/index.html export-ignore
+docs/.nojekyll export-ignore
+docs/assets/demo.mp4 export-ignore
+docs/assets/demo.cast export-ignore
+docs/assets/demo-script.sh export-ignore
+docs/launch export-ignore

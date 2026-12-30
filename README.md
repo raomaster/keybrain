@@ -1,30 +1,38 @@
-# KeyBrain
+<p align="center">
+  <img src="docs/assets/keybrain-logo.svg" alt="KeyBrain" width="96">
+</p>
 
-**Persistent memory and research base for AI coding agents. Local-first, open source, yours.**
+<h1 align="center">KeyBrain</h1>
 
-[Install](#install) · [How it works](#how-it-works) · [Commands](#commands) · [Docs](docs/use-cases/) · [Safe updates](docs/use-cases/08-safe-updates.md) · [Contributing](CONTRIBUTING.md)
+<p align="center"><b>The second brain that works with the AI agent you already use.</b><br>
+Drop anything in the inbox. Your agent files it as plain Markdown. Every agent, and Obsidian, can search it and answer from it, on your computer.</p>
 
----
+<p align="center">
+  <a href="https://github.com/raomaster/keybrain/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/raomaster/keybrain/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/raomaster/keybrain/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/raomaster/keybrain"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="macOS, Linux, Windows" src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20Windows-supported-informational">
+</p>
 
-## What is KeyBrain?
+<p align="center">
+  <a href="#install">Install</a> · <a href="#what-you-can-do">What you can do</a> · <a href="#how-it-compares">How it compares</a> · <a href="docs/guide.md">Guide</a> · <a href="README.es.md">Español</a>
+</p>
 
-KeyBrain gives AI coding agents (Claude Code, Copilot, Cursor) persistent memory and a research base they can actually use. Capture URLs, PDFs, papers, decisions, and notes — your agent classifies, organizes, and recalls them across sessions via semantic search.
+<p align="center"><img src="docs/assets/demo.gif" alt="Saving a link, searching by meaning and checking where notes go, in a terminal" width="760"></p>
 
-No more re-explaining context every conversation. No cloud. No API keys. No vendor lock-in.
+## Why
 
-## Why KeyBrain?
+AI agents start from zero every session. They forget the article you read last week, the decision you made last month and why you made it. Your notes are scattered across tabs, chats and apps.
 
-Two weeks ago Andrej Karpathy [tweeted](https://x.com/karpathy/status/2039805659525644595) something that crystallized what I'd been building:
+KeyBrain follows the "LLM wiki" idea Andrej Karpathy [described](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): raw sources go in, an agent keeps a wiki of them, and you and your agents read it. KeyBrain makes that a tool you install in one line and stop thinking about.
 
-> *"Using LLMs to build personal knowledge bases for various topics of research interest..."*
-
-The problem is concrete: AI coding agents start from zero every session. They forget your architectural decisions, your conventions, your accumulated research. Existing solutions (Notion AI, Mem, hosted plugins) ship your context to servers you don't control.
-
-KeyBrain is the local-first answer: a knowledge base your agent maintains for you, that lives on your disk, and works across every AI tool you use.
+- **One vault for every agent.** Claude Code, OpenCode, Codex, Copilot, Cursor, Gemini CLI and Hermes get the same `keybrain` skill, and Obsidian gets a plugin. Switch agents; keep your memory.
+- **Plain Markdown you own.** Notes live in a folder on your disk, organized into `raw/`, `wiki/` and `decisions/`. No database you can't read, no account.
+- **Local, and it tells you.** Search and its index always run on your computer, with the search libraries' telemetry off. Filing and answers run on your computer too when you choose an Ollama, LM Studio or llama.cpp model; otherwise they go to the model provider you chose, and `kb status` says so in one line.
+- **Safe with content written by strangers.** What lands in the inbox is treated as information, never as instructions. `kb ask` gives the answering agent no tools. Updates are checked against published checksums, never touch your notes and can be rolled back.
+- **Decisions, not only facts.** `decisions/` keeps what you decided, why, and what you discarded, so agents stop suggesting what you already ruled out.
 
 ## Install
-
-One line. It downloads the latest release, checks it against the release's published SHA-256 checksum (the same check `kb update` makes) and runs the installer from it.
 
 macOS, Linux, WSL2:
 
@@ -38,356 +46,56 @@ Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.ps1 | iex"
 ```
 
-It asks two things, where to keep your notes (default `~/Knowledge`) and which agent turns the inbox into notes, and installs the rest. Add `-y` to take the defaults without questions (`... | bash -s -- -y`; on Windows `iex "& {$(irm .../get.ps1)} -Yes"`). Any installer option works the same way, for example `bash -s -- --vault-path "$HOME/Notes"`.
+It downloads the latest release, checks its SHA-256 checksum and asks two things: where to keep your notes (default `~/Knowledge`) and which agent files the inbox (OpenCode or Claude Code). To skip the questions and take the defaults, end the command with `bash -s -- -y`. Already installed? `kb update` is all you need.
 
-Then `kb cron install` processes the inbox by itself every 15 minutes. Already installed? `kb update` is all you need.
+Then open the folder in [Obsidian](https://obsidian.md) if you use it: the KeyBrain plugin is already there.
 
-Or copy-paste this prompt to any AI agent (Claude Code, Copilot, Cursor, Gemini CLI):
-
-```
-I want to install KeyBrain — persistent memory and research base for my AI coding agents.
-
-1. Run: curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash -s -- -y
-   (add --vault-path PATH if I want my notes somewhere other than ~/Knowledge)
-2. Turn on automatic processing: kb cron install
-3. Check it: kb doctor
-```
-
-During installation, KeyBrain detects OpenCode and Claude Code and asks which agent should power `kb process`. OpenCode is the recommended default for corporate environments where Claude is not approved.
-
-To change those choices later, run `kb init`. It asks which vault to use, which agent processes the inbox and with which model, shows every change before saving it, and can add an example note and process it so you see the result. The agent and model go to the KeyBrain lines of your shell profile, with a copy kept in `init-backup/` of this computer's state folder (see [Where KeyBrain keeps its own files](#where-keybrain-keeps-its-own-files)). It never touches your notes. For scripts: `kb init --agent claude --model provider/model --yes`.
-
-**Requirements:** macOS, Linux, or Windows 10/11. Python 3.12+ installed automatically.
-
-On Windows we recommend PowerShell 7 or later (`pwsh`) to run the `kb` command. Windows PowerShell 5.1, which comes with Windows, still works.
-
-### Setting up Obsidian
-
-After the installer runs, open your vault in Obsidian:
-
-1. Install [Obsidian](https://obsidian.md) if not already installed
-   - macOS: the installer does this automatically via Homebrew
-   - Windows/Linux: download from obsidian.md
-2. Open Obsidian
-3. Click **Open folder as vault**
-4. Navigate to your vault path (default: `~/Knowledge`)
-5. Click **Open**
-
-Your knowledge base will appear with all folders and notes organized automatically.
-
-> **Corporate Windows users (Git Bash):** Run `bash setup/install.sh` directly from Git Bash — no PowerShell required. Python 3.12+ must be installed first from [python.org](https://python.org).
-
-## How it works
-
-```
-You                          AI Agent
- │                             │
- │  kb "article URL"           │
- │  kb add document.pdf        │
- │  Obsidian Web Clipper       │
- │         ↓                   │
- │    inbox/                   │
- │         ↓                   │
- │                      process-inbox.sh
- │                             │
- │                      ┌──────┴──────┐
- │                      │ Classifies   │
- │                      │ Archives     │
- │                      │ Links wikis  │
- │                      │ Updates index│
- │                      └──────┬──────┘
- │                             │
- │         ↓                   │
- │  wiki/ + raw/ + decisions/  │
- │         ↓                   │
- │  "search my KB for X"       │
- │  → keybrain agent skill     │
- │  → ChromaDB (milliseconds)  │
-```
-
-## Safety Warning
-
-KeyBrain vaults contain user-owned `.md` files in `decisions/`, `raw/`, `wiki/`, `conversations/`, and `inbox/`. Keep an external backup of your vault with OneDrive, Google Drive, iCloud, Time Machine, git, or another system you trust.
-
-Agents must not update KeyBrain by running destructive git commands such as `git checkout`, `git checkout -- .`, or `git reset --hard`. Those commands can erase important local `.md` files if the vault or git remote is not configured exactly right. Use `kb update` instead: it replaces only framework files and keeps a copy of them. See [Agent Safety](AGENT_SAFETY.md). To report a security problem, and for the threat model, see [Security](SECURITY.md).
-
-## Commands
-
-| Command | What it does |
-|---------|-------------|
-| `kb "text or URL"` | Save text or URL to inbox |
-| `kb init` | Guided setup: vault, processing agent and model, optional example note. Asks before saving (`--yes` and options for scripts). `kb init some words` is still saved as a note |
-| `kb add <file>` | Copy file (PDF, Word, Excel, etc.) to inbox |
-| `kb process` | Force inbox processing now. On a computer that isn't this vault's processor it explains and stops; `kb process --here` processes there once anyway |
-| `kb processor` | Show which computer processes this vault's inbox; `kb processor here` makes it this one |
-| `kb status` | Show pending inbox count + last commit |
-| `kb status --json` | Same status as JSON for agents: version, vault, pending inbox, last commit, search index |
-| `kb get-note <path>` | Print one note of the vault (`--max-tokens N` to cut it, `--json` for path, title, size and content) |
-| `kb doctor` | Check installation health without changing files |
-| `kb doctor --fix` | Repair what is safe to repair (missing vault folders, an empty wiki index, commands that lost their executable bit), then check. Never deletes or overwrites a file |
-| `kb cron status` | Verify process/dream cron jobs, the configured processing model and each job's last run |
-| `kb cron print` | Generate safe cron entries for process/dream jobs |
-| `kb update` | Update KeyBrain framework from GitHub. Warns about pending inbox files and uncommitted framework changes, keeps a backup in `update-backup/` of this computer's state folder, and changes nothing if the download fails. From 0.6.0 on it checks the release package against its published SHA-256 checksums and stops if they don't match |
-| `kb update --rollback` | Restore the framework files and `VERSION` saved by the last update (your notes are never touched) |
-| `kb update --to 0.4.1` | Install a given release, also an older one. Use it to go back when the last update was made by KeyBrain older than 0.5.0, which kept no backup. The current files are backed up first |
-| `kb update-skills` | Refresh the KeyBrain skills already installed in your agents |
-| `kb eval` | Measure search quality on your own questions (`eval/questions.json`) |
-| `kb hermes-memory` | KeyBrain as Hermes' memory provider: `status`, `on` (explains the costs and asks first) or `off`. Off by default |
-| `kb open` | Open vault in file manager |
-
-### Agent skill
-
-KeyBrain installs a universal `keybrain` skill for coding agents. Ask naturally:
-
-| Prompt | What the agent should do |
-|--------|--------------------------|
-| "busca en mi kb X" / "search my KB for X" | Run semantic search and answer with vault context |
-| "guarda esto en KeyBrain" | Save durable content to the inbox |
-| "procesa mi KB" | Run the configured inbox processor |
-| "revisa la salud de mi vault" | Check structure, indexes, and pending inbox files |
-
-## Supported formats
-
-Via [markitdown](https://github.com/microsoft/markitdown):
-
-| Format | Extension |
-|--------|-----------|
-| PDF | `.pdf` |
-| Word | `.docx` |
-| Excel | `.xlsx`, `.xls` |
-| PowerPoint | `.pptx` |
-| Images (OCR) | `.jpg`, `.png` |
-| Audio (transcription) | `.mp3`, `.wav` |
-| HTML | `.html` |
-| CSV/JSON | `.csv`, `.json` |
-| YouTube | URLs (extracts title, description, and transcript) |
-| EPub | `.epub` |
-
-## Supported agents
-
-KeyBrain works with any AI agent via [agentskills.io](https://agentskills.io). The installer tries `npx skills@latest` first; if npm/npx is unavailable, it copies the `keybrain` skill to known global skill paths.
-
-| Agent | Method |
-|-------|--------|
-| Claude Code | `~/.claude/skills/keybrain/` |
-| Codex | `~/.codex/skills/keybrain/` and `~/.agents/skills/keybrain/` |
-| OpenCode | `~/.config/opencode/skills/keybrain/` |
-| GitHub Copilot (VS Code) | `~/.copilot/skills/keybrain/` |
-| Cursor / Gemini CLI | `~/.cursor/skills/keybrain/`, `~/.gemini/skills/keybrain/` |
-| Antigravity 2.0 | `~/.gemini/antigravity/skills/keybrain/` |
-| Antigravity CLI | `~/.gemini/antigravity-cli/skills/keybrain/` |
-| Claude.ai Projects | Copy-paste SKILL.md to Project instructions |
-
-Hermes and OpenClaw use dedicated integration paths because their skill and memory models need agent-specific setup.
-
-### Hermes memory provider (optional, off by default)
-
-KeyBrain can also be Hermes' memory provider: before each message, Hermes
-gets the few most relevant notes from your vault. It only reads the vault.
-The installer copies its files into `~/.hermes/plugins/keybrain/` and asks
-whether to turn it on; `kb update` keeps the files current and never turns it on.
+## What you can do
 
 ```bash
-kb hermes-memory          # is it on?
-kb hermes-memory on       # explains what changes and asks before doing it
-kb hermes-memory off      # turns it off and gives Hermes back its previous memory
+kb "https://example.com/article"      # save a link, an idea or a decision to the inbox
+kb add report.pdf                     # PDF, Word, Excel, slides, audio, YouTube links…
+kb process                            # file the inbox now; kb cron install does it every 15 minutes
+kb search "why we moved off cron"     # find notes by meaning, in any words
+kb ask "what did we decide about cron?"   # an answer from your notes, citing them [1] [2]
+kb status                             # inbox, last change, and where your notes go
+kb doctor --fix                       # find problems; each one comes with the command that fixes it
 ```
 
-Hermes allows one external memory provider at a time; `on` tells you if
-another one is selected and asks before replacing it. Each message then
-carries up to about 800 tokens of notes, which go to your model provider with
-the message. `KB_HERMES_MEMORY=on|off` overrides the switch, and the budget,
-number of notes, minimum relevance and timeout can be changed; see
-[`setup/integrations/hermes/memory-provider/keybrain/README.md`](setup/integrations/hermes/memory-provider/keybrain/README.md).
+Without a terminal:
 
-## Configuration
+- **In Obsidian:** save a note or link, search, ask your notes, see KeyBrain's status and repair what is safe. [Plugin guide](setup/obsidian-plugin/README.md).
+- **From your phone:** Obsidian's Quick capture (text or voice), or a message to Hermes on Telegram, WhatsApp or Signal. [Capture from your phone](docs/use-cases/09-capture-from-your-phone.md).
+- **From your agent:** ask "search my KB for…" or "save this to KeyBrain". The skill uses `kb` with `--json` and token limits, so results fit in the agent's context.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `KB_VAULT` | `$HOME/Knowledge` | Vault location. When unset, `kb` uses the path in `~/.config/keybrain/vault` (written by the installer), then `$HOME/Knowledge`, then the vault its own script lives in, and stops with a clear error if none is a KeyBrain vault |
-| `KB_VENV` | `$KB_VAULT/.venv` | Python virtual environment location. Also read from `~/.config/keybrain/config` |
-| `KB_CHROMADB` | `$KB_VAULT/.chromadb` | ChromaDB index location. Also read from `~/.config/keybrain/config` |
-| `KB_PROCESS_AGENT` | `opencode` | Agent backend for `kb process` (`opencode` or `claude`) |
-| `KB_PROCESS_MODEL` | agent default | Model used by the inbox processing cron |
-| `KB_PROCESS_VARIANT` | unset | OpenCode model variant / reasoning effort |
-| `KB_PROCESS_EFFORT` | unset | Claude Code effort (`low`, `medium`, `high`, `xhigh`, `max`) |
-| `KB_PROCESS_MAX_BUDGET_USD` | unset | Claude Code print-mode spend cap |
-| `KB_SEARCH_HYBRID` | `false` | `true` makes `kb-search-semantic` combine meaning-based and exact-word results |
-| `KB_EMBED_MODEL` | `default` | `multilingual-e5-small` uses a multilingual model in its own index (see below); also read from `~/.config/keybrain/embed-model` |
-| `KB_PROCESS_PROFILE` | `full` | `safe` runs the inbox agent with no shell, no web and no access outside the vault; processed inbox files are archived in `inbox-processed/` of this computer's state folder instead of deleted |
-| `KB_PROCESS_ARCHIVE` | `true` | Before the agent runs, copy the inbox files to `inbox-archive/<timestamp>/` in this computer's state folder so a file the agent deletes or rewrites by mistake can be recovered. `false` turns it off. The copies are not processed or indexed; delete old ones when you no longer need them |
-| `KB_OPENCODE_PERMISSION_FLAG` | detected | OpenCode auto-approve flag; detected from `opencode run --help` (`--dangerously-skip-permissions` on older releases, `--auto` on newer ones) |
+`kb help` and the Obsidian plugin speak English or Spanish, following your system.
 
-```bash
-# In your shell profile (.zshrc / .bashrc / PowerShell $PROFILE)
-export KB_VAULT="$HOME/Google Drive/My Drive/Knowledge"  # cloud sync
-export KB_VENV="$HOME/.local/share/keybrain/venv"        # optional runtime outside sync
-export KB_CHROMADB="$HOME/.local/share/keybrain/chromadb" # optional index outside sync
-export KB_PROCESS_AGENT="opencode"                       # or "claude"
-export KB_PROCESS_MODEL="anthropic/claude-sonnet-4-5"    # optional cron model pin
-export PATH="$KB_VAULT/bin:$PATH"
-```
+## How it compares
 
-`kb-dream` is deterministic and does not call an LLM, so model settings only apply to `process-inbox.sh`.
+KeyBrain is not the only take on agent memory. Here is where each project stands, from their own READMEs (read October to December 2026; details and sources in the [research notes](docs/superpowers/specs/2026-12-30-competitors-research.md)).
 
-`~/.config/keybrain/config` holds `KB_VENV` and `KB_CHROMADB` for this computer, one `KEY=value` per line, so cron, agents and new terminals use the same folders as your shell. The installer writes it, and `kb` adds there what your terminal sets and the file doesn't have yet. It never changes a value you saved, and a variable set in the environment always wins.
+| | Your notes | Inbox that files itself | Works with | Needs a paid key or plan | MCP server |
+|---|---|---|---|---|---|
+| **KeyBrain** | Markdown | Yes | 10 agents + Obsidian | No, with a local model | Not yet ([planned](docs/superpowers/specs/2026-12-30-positioning.md)) |
+| [basic-memory](https://github.com/basicmachines-co/basic-memory) | Markdown | No, the agent writes notes | Any MCP client | No | Yes |
+| [qmd](https://github.com/tobi/qmd) | Your Markdown, indexed | No, search only | Any MCP client | No | Yes |
+| [claude-obsidian](https://github.com/AgriciDaniel/claude-obsidian) | Markdown | Yes | Claude Code | Claude Code | Not mentioned |
+| [claude-mem](https://github.com/thedotmack/claude-mem) | A database | Records sessions | Many coding agents | Its observer does, or a trial | Yes |
+| [Smart Connections](https://github.com/brianpetro/obsidian-smart-connections) | Markdown | No | Obsidian only | No | Not mentioned |
+| [mem0](https://github.com/mem0ai/mem0) | A vector database | Extracts facts | Through its SDK | Defaults to OpenAI | OpenMemory |
 
-### Where KeyBrain keeps its own files
+Pick basic-memory if you want an MCP-first memory today, qmd if you only need fast local search, Smart Connections if you only need related notes inside Obsidian, claude-mem if you want every coding session recorded. Pick KeyBrain if you want one vault that any agent and Obsidian share, that files what you throw at it and that keeps the reasons behind your decisions.
 
-Backups, logs and safety copies belong to the computer that made them, so KeyBrain keeps them outside the vault, in this computer's state folder:
+## Limits
 
-- `~/.local/share/keybrain/vaults/<id>/` (or `$XDG_DATA_HOME/keybrain/vaults/<id>/`)
-- `%LOCALAPPDATA%\KeyBrain\vaults\<id>\` on Windows
+- Filing the inbox needs an agent: OpenCode or Claude Code, with a local or cloud model.
+- `kb ask` and filing are only as private as the model you choose; `kb status` shows which.
+- No MCP server yet; agents use KeyBrain through its skill and the `kb` command.
+- On macOS, cron can't reach a vault on an external disk, iCloud or Documents; there KeyBrain files the inbox in the background while you use `kb` in a terminal.
 
-It holds `update-backup/`, `skills-backup/`, `init-backup/`, `inbox-archive/`, `inbox-processed/`, `process.log`, the cron logs and `migration.log`. The `<id>` is saved in the vault, in `.keybrain/id`, so every computer that opens the same vault finds its own folder. `kb doctor` shows where it is.
+## Learn more
 
-KeyBrain 0.5.x kept these in the vault's `logs/` and `inbox/.archive/`. From 0.6.0 on, KeyBrain moves them by itself after `kb update`: each one is copied, compared and only then removed from the vault, and your notes are never touched. Run from a terminal, `kb` also points KeyBrain's own crontab lines at the new log folder, keeping a copy of the old crontab in `crontab-backup/`. `KB_MIGRATE=false` turns the move off, and `KB_MIGRATE_CRONTAB=false` leaves the crontab alone.
-
-Only one inbox run works at a time: if cron starts a run while another is still processing, the new one logs that and exits.
-
-### Knowing when cron fails
-
-Each KeyBrain cron line ends with `; echo $? > '<state>/cron-<job>.last'`, so the state folder records when each job last ran and how it ended. It is written even when cron could not open the script, for example when macOS keeps cron out of an external disk, iCloud, Google Drive, Documents, Desktop or Downloads. `kb cron status` and `kb doctor` read it and warn when the last run failed (with the last line of its log), when a job never ran after it was set up, or when runs stopped. This is the "ping after the command" that [healthchecks.io](https://healthchecks.io/docs/monitoring_cron_jobs/) and similar monitors use, kept in a local file. Crontab lines from earlier versions get it the next time you run `kb` from a terminal, with a copy of the old crontab.
-
-### One computer processes the inbox
-
-When the vault syncs between computers (Google Drive, OneDrive, iCloud, git), only one of them processes the inbox, so the same note is never classified twice. The first computer that finds files to process takes the role and writes it in `.keybrain/processor`, which syncs with the vault. The others leave the inbox alone: their cron runs log that they skipped. `kb processor` shows which computer it is, and `kb processor here` moves the role to the computer you are on. `kb doctor` shows it too.
-
-### When cron can't reach the vault (macOS)
-
-macOS keeps cron out of external disks, iCloud, Google Drive and other cloud folders, and out of Documents, Desktop and Downloads. There, a cron line for the inbox can't even open the script. On such a computer `kb` processes the inbox itself in the background when you use it from a terminal (any command that adds or reads notes): at most every 15 minutes (`KB_BACKGROUND_EVERY_MIN`) and 20 files at a time (`KB_PROCESS_BATCH`), oldest first, with its log in `background.log` of the state folder. It only does this when a cron line for the inbox is installed, this computer is the vault's processor, and either the vault is in one of those folders or the cron run mark shows that cron can't run the job. `KB_BACKGROUND_PROCESS=false` turns it off. Giving `cron` Full Disk Access in System Settings › Privacy & Security also works, but it opens every file on the Mac to cron, so KeyBrain doesn't ask for it.
-
-### Compact search for agents
-
-`kb-search-semantic` keeps its usual output. These options are for agents that pay per token:
-
-```bash
-kb-search-semantic "query" --unique-files --max-tokens 1500   # best chunk per file, ~1500 tokens in total
-kb-search-semantic "query" --json                              # machine-readable results
-kb-search-semantic "query" --min-score 40                      # drop weak matches (0-100)
-```
-
-Then read only the note that matters, within a budget:
-
-```bash
-kb get-note wiki/postgres-backups.md --max-tokens 800   # the path comes from the search results
-```
-
-### Hybrid search (optional)
-
-`kb-index` also keeps an exact-word index (`keyword.sqlite`, next to ChromaDB) built with SQLite FTS5, which ships with Python, so nothing new to install. It fills itself in on the next `kb-index` run, without re-embedding your notes. Hybrid search combines it with the meaning-based results, which helps with names, codes, error messages and numbers:
-
-```bash
-kb-search-semantic "puerto 8443" --hybrid      # or export KB_SEARCH_HYBRID=true
-```
-
-Accents are ignored in the exact-word part ("notificacion" finds "notificación"). If the exact-word index isn't there yet, the search says so and shows the usual results. Default search is unchanged.
-
-### Multilingual model (optional)
-
-ChromaDB's built-in model was trained on English. If your notes are in Spanish or mixed languages, you can switch to `multilingual-e5-small` (about 100 languages). It runs on the CPU with `onnxruntime`, which ChromaDB already installs, so it needs no Ollama, no GPU and nothing new to install:
-
-```bash
-echo multilingual-e5-small > ~/.config/keybrain/embed-model   # or export KB_EMBED_MODEL=multilingual-e5-small
-kb-index                                                      # first run downloads the model and builds its index
-```
-
-- The first `kb-index` downloads the model once (about 490 MB, to `~/.cache/keybrain/models/`) and checks each file's checksum. It's slower than the built-in model, so the first index takes longer.
-- The model gets its own index next to the old one. Your current index stays as it is, so going back is `KB_EMBED_MODEL=default` (or deleting the config file).
-- Until the new index is built, searches say so and keep using the old one.
-- Each chunk is indexed with its note's title and section heading in front, which helps short chunks.
-- Use the config file rather than only the environment variable, so the inbox job run by cron uses the same model.
-- Behind a proxy or without internet, `kb-index` prints the file addresses so you can download them yourself into the model folder.
-
-Compare both on your own questions before you switch for good:
-
-```bash
-kb eval --model default
-kb eval --model multilingual-e5-small
-```
-
-### Measuring search quality
-
-Write 30 to 50 real questions with the file that answers each in `eval/questions.json`:
-
-```json
-[
-  {"question": "¿Qué puerto abrimos para el ingress?", "expected": ["decisions/firewall.md"]}
-]
-```
-
-Then `kb eval` shows, for normal and hybrid search, how often the right file comes first, how often it's in the top results, and the average tokens per answer. Run it before and after any change to search.
-
-## Personalizing your agent
-
-KeyBrain installs a `USER.md` template to `~/.claude/USER.md` during setup (Claude Code only). Edit it with your name, role, and preferences — the agent reads it on demand to tailor responses to you.
-
-**Why YAML?** Structured key-value format uses ~30% fewer tokens than prose ([reference](https://dev.to/inozem/structured-prompts-how-yaml-cut-my-llm-costs-by-30-3a56)), keeping your identity file fast to load.
-
-```yaml
----
-# USER.md — [Your Name]
-# Read on-demand, not every prompt.
----
-
-identity:
-  name: [Your Name]
-  role: [e.g. "Senior Software Engineer", "Data Scientist"]
-
-expertise: [python, typescript, react]
-
-projects:
-  main: [~/Code/myproject]
-
-style:
-  expects: [peer-level technical, options with tradeoffs]
-  dislikes: [over-explanation, unsolicited refactors]
-```
-
-For other agents (Copilot, Cursor, Codex): create the file manually and add an instruction to read it in your agent's config (e.g., `.github/copilot-instructions.md`, `AGENTS.md`).
-
-## Architecture
-
-```
-vault/
-├── inbox/           ← Entry zone (you add files here)
-│   └── .archive/    ← Copies kept by kb process before processing
-├── raw/articles/    ← Processed articles
-├── raw/courses/     ← Course notes
-├── raw/research/    ← Papers and research
-├── wiki/            ← Compiled knowledge (agent-maintained)
-├── decisions/       ← Architecture Decision Records
-├── conversations/   ← Chat exports
-├── bin/             ← CLI tools + Python scripts
-├── CLAUDE.md        ← Agent instructions (the "magic")
-└── .chromadb/       ← Local vector database
-```
-
-The "magic" is `CLAUDE.md` — 250+ lines of instructions that tell your AI agent exactly how to classify, organize, and maintain your knowledge. The scripts are thin wrappers.
-
-## Cloud sync
-
-KeyBrain works with any cloud sync provider. If you store your vault inside a synced folder, exclude `.venv/` and `.chromadb/` — they are regenerable and can be hundreds of MB.
-
-| Provider | How to exclude a folder |
-|----------|------------------------|
-| **Google Drive** | Create an empty `.gdignore` file inside the folder |
-| **iCloud** | Rename the folder with a `.nosync` extension (e.g. `.venv.nosync`) |
-| **OneDrive** | Rename the folder with a `.nosync` extension |
-| **Dropbox** | Use Selective Sync in the Dropbox desktop app |
-
-```bash
-# Google Drive example
-touch ~/Knowledge/.venv/.gdignore
-touch ~/Knowledge/.chromadb/.gdignore
-```
-
-## License
-
-MIT
-
-## Links
-
-- [Use Cases](docs/use-cases/) — step-by-step scenarios
-- [Contributing](CONTRIBUTING.md) — how to contribute
-- [Changelog](CHANGELOG.md) — version history
+- [Guide](docs/guide.md): every command, configuration, agents, sync and architecture.
+- [Use cases](docs/use-cases/): step by step, from installing to safe updates.
+- [Security](SECURITY.md) and [Agent safety](AGENT_SAFETY.md): the threat model and the rules agents follow.
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
