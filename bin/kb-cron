@@ -230,11 +230,13 @@ install_cron() {
 
   if printf "%s\n" "$current" | grep -q '^# BEGIN KEYBRAIN CRON$'; then
     next="$(
-      printf "%s\n" "$current" | awk -v block="$block" '
-        /^# BEGIN KEYBRAIN CRON$/ { if (!done) { print block; done=1 } skip=1; next }
+      # The block goes through the environment: macOS awk refuses a newline in
+      # -v, and -v would also turn backslashes in paths into escapes.
+      printf "%s\n" "$current" | KB_CRON_BLOCK="$block" awk '
+        /^# BEGIN KEYBRAIN CRON$/ { if (!done) { print ENVIRON["KB_CRON_BLOCK"]; done=1 } skip=1; next }
         /^# END KEYBRAIN CRON$/ { skip=0; next }
         !skip { print }
-        END { if (!done) print block }
+        END { if (!done) print ENVIRON["KB_CRON_BLOCK"] }
       '
     )"
   else
