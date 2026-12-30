@@ -1,0 +1,10 @@
+{
+  "id": "keybrain",
+  "name": "KeyBrain",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Save notes and links to your KeyBrain inbox, search your knowledge by meaning, and process the inbox without a terminal.",
+  "author": "Ricardo Oyarzo Mansilla",
+  "authorUrl": "https://github.com/raomaster",
+  "isDesktopOnly": false
+}

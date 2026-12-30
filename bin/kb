@@ -217,6 +217,7 @@ Configuración
   kb init                 configuración guiada: vault, agente y modelo
   kb cron status          ver el procesamiento automático (install para activarlo)
   kb processor            qué equipo procesa el inbox (here: este)
+  kb obsidian             plugin de Obsidian: guardar, buscar y procesar (install | remove)
   kb hermes-memory        KeyBrain como memoria de Hermes (status | on | off)
   kb update-skills        refrescar las skills de tus agentes
   kb open                 abrir el vault
@@ -245,6 +246,7 @@ Setup
   kb init                 guided setup: vault, processing agent and model
   kb cron status          automatic processing (install to turn it on)
   kb processor            which computer processes the inbox (here: this one)
+  kb obsidian             Obsidian plugin: save, search and process (install | remove)
   kb hermes-memory        KeyBrain as Hermes memory (status | on | off)
   kb update-skills        refresh the skills installed in your agents
   kb open                 open the vault
@@ -393,6 +395,13 @@ case "${1:-}" in
     require_vault
     require_script kb-processor
     bash "$VAULT/bin/kb-processor" "$@"
+    ;;
+
+  obsidian)
+    shift
+    require_vault
+    require_script kb-obsidian
+    KB_VAULT="$VAULT" bash "$VAULT/bin/kb-obsidian" "$@"
     ;;
 
   status)

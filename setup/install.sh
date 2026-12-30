@@ -633,6 +633,10 @@ fi
 # ── 7b. Obsidian vault filters ────────────────────────────
 step "Configuring Obsidian vault filters"
 configure_obsidian_ignores "$VAULT_DIR" "$PYTHON_BIN"
+# KeyBrain's Obsidian plugin (save, search and process from Obsidian).
+if [ -f "$VAULT_DIR/bin/kb-obsidian" ]; then
+  KB_VAULT="$VAULT_DIR" bash "$VAULT_DIR/bin/kb-obsidian" --if-needed 2>&1 | sed 's/^kb: /  /' || true
+fi
 
 # ── 8. Script permissions ──────────────────────────────────
 step "Execution permissions"

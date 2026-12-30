@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# kb-obsidian — KeyBrain's Obsidian plugin: save to the inbox, search and
+# process it from Obsidian, without a terminal.
+#
+# The plugin ships in setup/obsidian-plugin/ and is copied to
+#   <vault>/.obsidian/plugins/keybrain/
+# Its settings (data.json) are never touched. Obsidian runs a plugin listed in
+# .obsidian/community-plugins.json once community plugins are on for the vault
+# (Settings > Community plugins > Turn on), which is the user's choice.
+#
+# Usage:
+#   kb obsidian               show whether the plugin is installed and on
+#   kb obsidian install       install or refresh it and turn it on
+#   kb obsidian remove        turn it off and remove its files
+#   kb obsidian --if-needed   used by kb update: install it once in a vault that
+#                             Obsidian has opened, then only refresh the files;
+#                             never turns it on again after you turned it off,
+#                             and never reinstalls it after you removed it.
+# Set KB_OBSIDIAN_PLUGIN=false to skip the automatic step.
+
+set -euo pipefail
+
+VAULT="${KB_VAULT:-$HOME/Knowledge}"
+SRC="$VAULT/setup/obsidian-plugin"
+DEST="$VAULT/.obsidian/plugins/keybrain"
+LIST="$VAULT/.obsidian/community-plugins.json"
+FILES=(main.js manifest.json styles.css)
+LIB="$(cd "$(dirname "$0")" && pwd)/kb-lib.sh"
+STATE="$VAULT/logs"
+if [ -f "$LIB" ] && [ -d "$VAULT" ]; then
+  # shellcheck source=kb-lib.sh
+  . "$LIB"
+  STATE=$(kb_state_or_legacy "$VAULT")
+fi
+MARK="$STATE/obsidian-plugin"
+PY=$(command -v python3 || command -v python || true)
+
+version_of() {
+  [ -f "$1" ] || return 0
+  "$PY" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("version",""))' "$1" 2>/dev/null || true
+}
+
+# plugin_list add|remove|has → edits or reads community-plugins.json, keeping
+# the other plugins and their order.
+plugin_list() {
+  "$PY" - "$LIST" "$1" <<'PY'
+import json, sys
+from pathlib import Path
+path, action = Path(sys.argv[1]), sys.argv[2]
+try:
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+except (OSError, ValueError):
+    sys.exit(2)  # unreadable: leave it alone
+if not isinstance(data, list):
+    sys.exit(2)
+if action == "has":
+    sys.exit(0 if "keybrain" in data else 1)
+if action == "add" and "keybrain" not in data:
+    data.append("keybrain")
+elif action == "remove":
+    data = [p for p in data if p != "keybrain"]
+else:
+    sys.exit(0)
+path.parent.mkdir(parents=True, exist_ok=True)
+tmp = path.with_name(path.name + ".tmp")
+tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+tmp.replace(path)
+PY
+}
+
+copy_files() {
+  mkdir -p "$DEST"
+  local f
+  for f in "${FILES[@]}"; do
+    cp "$SRC/$f" "$DEST/$f.tmp" && mv -f "$DEST/$f.tmp" "$DEST/$f"
+  done
+}
+
+mark() { mkdir -p "$(dirname "$MARK")" 2>/dev/null && printf '%s\n' "$1" > "$MARK" 2>/dev/null || true; }
+
+need_source() {
+  if [ ! -f "$SRC/main.js" ]; then
+    echo "kb: this vault has no Obsidian plugin (setup/obsidian-plugin)." >&2
+    echo "    Fix: kb update" >&2
+    exit 1
+  fi
+  if [ -z "$PY" ]; then
+    echo "kb: Python is needed to turn the plugin on." >&2
+    echo "    Fix: install Python 3.12 (https://www.python.org/downloads/)" >&2
+    exit 1
+  fi
+}
+
+show_status() {
+  local have want on="off"
+  have=$(version_of "$DEST/manifest.json")
+  want=$(version_of "$SRC/manifest.json")
+  if [ -z "$have" ]; then
+    echo "KeyBrain plugin for Obsidian: not installed."
+    echo "  Fix: kb obsidian install"
+    return 0
+  fi
+  [ -n "$PY" ] && plugin_list has && on="on"
+  echo "KeyBrain plugin for Obsidian: version $have, $on."
+  [ -n "$want" ] && [ "$want" != "$have" ] && echo "  Version $want is ready. Fix: kb obsidian install"
+  if [ "$on" = "off" ]; then
+    echo "  Fix: kb obsidian install   (or turn on KeyBrain in Obsidian > Settings > Community plugins)"
+  else
+    echo "  If Obsidian doesn't show it: Settings > Community plugins > Turn on community plugins."
+  fi
+}
+
+case "${1:-}" in
+  ""|status)
+    show_status
+    ;;
+  install)
+    need_source
+    copy_files
+    plugin_list add || { echo "kb: could not read $LIST; turn KeyBrain on in Obsidian > Settings > Community plugins." >&2; }
+    mark "installed $(version_of "$SRC/manifest.json")"
+    echo "Installed the KeyBrain plugin for Obsidian in $DEST."
+    echo "  If Obsidian is open, reload it (Ctrl/Cmd+P > Reload app without saving)."
+    echo "  The first time, turn on community plugins: Settings > Community plugins > Turn on."
+    ;;
+  remove)
+    [ -n "$PY" ] && [ -f "$LIST" ] && { plugin_list remove || true; }
+    for f in "${FILES[@]}"; do rm -f "$DEST/$f"; done
+    rmdir "$DEST" 2>/dev/null || true
+    mark "removed"
+    echo "Removed the KeyBrain plugin from Obsidian. Your notes are untouched."
+    [ -d "$DEST" ] && echo "  Its settings stay in $DEST/data.json."
+    ;;
+  --if-needed)
+    [ "${KB_OBSIDIAN_PLUGIN:-true}" != "false" ] || exit 0
+    [ -f "$SRC/main.js" ] && [ -n "$PY" ] || exit 0
+    # Only in vaults that Obsidian has opened.
+    [ -d "$VAULT/.obsidian" ] || exit 0
+    state=$(head -n 1 "$MARK" 2>/dev/null || true)
+    case "$state" in
+      removed) exit 0 ;;
+      installed*)
+        # Installed before: refresh the files only, and only if still there.
+        [ -f "$DEST/manifest.json" ] || { mark "removed"; exit 0; }
+        [ "$(version_of "$DEST/manifest.json")" = "$(version_of "$SRC/manifest.json")" ] && exit 0
+        copy_files
+        mark "installed $(version_of "$SRC/manifest.json")"
+        echo "kb: updated the KeyBrain plugin for Obsidian to $(version_of "$SRC/manifest.json")." >&2
+        ;;
+      *)
+        copy_files
+        plugin_list add || true
+        mark "installed $(version_of "$SRC/manifest.json")"
+        echo "kb: added the KeyBrain plugin to Obsidian (save, search and process from Obsidian)." >&2
+        echo "    Turn it on once: Obsidian > Settings > Community plugins. Remove it: kb obsidian remove" >&2
+        ;;
+    esac
+    ;;
+  -h|--help)
+    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    echo "Usage: kb obsidian [status | install | remove]" >&2
+    exit 1
+    ;;
+esac

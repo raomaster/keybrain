@@ -193,6 +193,12 @@ else
   echo "Updated $UPDATED skill(s). Backup of the previous versions: $BACKUP_ROOT"
 fi
 
+# KeyBrain's Obsidian plugin: install it once where Obsidian is used, then
+# keep its files current (bin/kb-obsidian respects a plugin you turned off).
+if [ -f "$VAULT/bin/kb-obsidian" ]; then
+  KB_VAULT="$VAULT" bash "$VAULT/bin/kb-obsidian" --if-needed || true
+fi
+
 # Remember the version, so --if-needed doesn't repeat this.
 if [ -n "$CURRENT_VERSION" ]; then
   mkdir -p "$(dirname "$MARKER")"

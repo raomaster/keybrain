@@ -132,6 +132,20 @@ try {
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
 }
 
+# The Obsidian plugin: copied in, other plugins kept, data.json kept, no BOM.
+$pv = Join-Path $work "plugin-vault"
+New-Item -ItemType Directory -Path "$pv\setup", "$pv\.obsidian\plugins\keybrain" -Force | Out-Null
+Copy-Item -Recurse -LiteralPath "$Repo\setup\obsidian-plugin" -Destination "$pv\setup\obsidian-plugin"
+[IO.File]::WriteAllText("$pv\.obsidian\community-plugins.json", '["dataview"]')
+Set-Content -LiteralPath "$pv\.obsidian\plugins\keybrain\data.json" -Value '{"results":3}'
+& $Shell -NoProfile -ExecutionPolicy Bypass -File "$Repo\setup\obsidian-plugin\install-plugin.ps1" -VaultPath $pv
+$listBytes = [IO.File]::ReadAllBytes("$pv\.obsidian\community-plugins.json")
+$list = @([Text.Encoding]::UTF8.GetString($listBytes) | ConvertFrom-Json)
+Check "Obsidian plugin files are copied" { Test-Path "$pv\.obsidian\plugins\keybrain\main.js" }
+Check "Obsidian plugin is turned on and other plugins stay" { ($list -contains "keybrain") -and ($list -contains "dataview") }
+Check "Obsidian plugin list has no BOM" { $listBytes[0] -eq [byte][char]'[' }
+Check "Obsidian plugin settings are kept" { (Get-Content -Raw "$pv\.obsidian\plugins\keybrain\data.json") -match '"results":3' }
+
 Remove-Item -Recurse -Force $work
 if ($script:Failures -gt 0) {
     Write-Host "$script:Failures check(s) failed."
