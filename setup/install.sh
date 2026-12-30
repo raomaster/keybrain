@@ -404,6 +404,23 @@ init_vault_git() {
 }
 
 # Guard: stop execution when sourced (e.g., by tests)
+# A vault path like "Notes" or "~/Notes" becomes absolute, so every later
+# step (and the saved config) points at the same folder after "cd".
+abs_vault_path() {
+  local p="$1"
+  # shellcheck disable=SC2088  # matches a literal "~" typed by the user
+  case "$p" in
+    "~") p="$HOME" ;;
+    "~/"*) p="$HOME/${p#\~/}" ;;
+  esac
+  case "$p" in
+    /*) ;;
+    *) p="$PWD/$p" ;;
+  esac
+  while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
+  printf '%s\n' "$p"
+}
+
 [[ "${BASH_SOURCE[0]}" != "${0}" ]] && return 0
 
 # Parse arguments
@@ -443,6 +460,7 @@ if [ "$NON_INTERACTIVE" = false ]; then
   read -r -p "Path [Enter for $VAULT_DIR]: " USER_PATH
   VAULT_DIR="${USER_PATH:-$VAULT_DIR}"
 fi
+VAULT_DIR="$(abs_vault_path "$VAULT_DIR")"
 
 if [ -z "$RUNTIME_DIR" ]; then
   RUNTIME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/keybrain"

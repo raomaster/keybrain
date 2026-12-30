@@ -54,3 +54,21 @@ def test_first_commit_uses_the_users_identity(tmp_path):
     assert result.returncode == 0, result.stderr
     assert author(vault) == "Ana <ana@example.com>"
     assert "KeyBrain" not in result.stdout
+
+
+def abs_path(arg, cwd, home):
+    cmd = f'source "{REPO_ROOT}/setup/install.sh" && abs_vault_path "$1"'
+    out = subprocess.run(
+        ["bash", "-c", cmd, "x", arg], capture_output=True, text=True,
+        cwd=cwd, env={"HOME": str(home), "PATH": os.environ["PATH"]},
+    )
+    return out.stdout.strip()
+
+
+def test_relative_vault_path_becomes_absolute(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    assert abs_path("Notes", tmp_path, home) == f"{tmp_path}/Notes"
+    assert abs_path("~/My Notes/", tmp_path, home) == f"{home}/My Notes"
+    assert abs_path("~", tmp_path, home) == str(home)
+    assert abs_path("/srv/kb//", tmp_path, home) == "/srv/kb"

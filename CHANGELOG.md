@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The installer stopped at its last step on a computer where git had no name or email yet. That first vault commit is now signed "KeyBrain", with a line on how to set your own; the git config is not changed.
 - On a fresh computer the installer no longer prints an error about `~/.ssh/known_hosts` (the GitHub SSH step now runs only if you use SSH, and never adds github.com twice), and the first `kb` command after installing no longer refreshes the skills it just installed.
+- A relative vault path (`--vault-path Notes`, or `~/Notes` typed at the question) is now turned into a full path, so the vault, its git repo and the saved config all point at the same folder.
 - `kb -h` and `kb --help` saved a note called "-h" or "--help"; they now show the help.
 - `kb cron install` failed on macOS when KeyBrain's cron block was already in the crontab (macOS `awk` refused the block).
 

@@ -16,6 +16,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# A path like "Notes" or "~\Notes" becomes absolute, so the saved KB_VAULT
+# points at the same folder from anywhere.
+$VaultPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($VaultPath).TrimEnd('\', '/')
 $GREEN  = "Green"
 $YELLOW = "Yellow"
 $RED    = "Red"
