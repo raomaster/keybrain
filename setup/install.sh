@@ -19,6 +19,7 @@ PROCESS_AGENT=""
 NON_INTERACTIVE=false
 SKIP_OBSIDIAN=false
 SKIP_GIT=false
+VAULT_COPIED=false
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VAULT_REPO_DIR="$(dirname "$SCRIPT_DIR")"
 GREEN='\033[0;32m'
@@ -386,7 +387,40 @@ copy_framework_to_vault() {
   log "Vault framework copied to $dest"
 }
 
+# init_vault_git <vault> → git init and a first commit. On a computer where
+# git has no name or email yet, that one commit is made as "KeyBrain" instead
+# of stopping the installer; nothing is saved to the git config.
+init_vault_git() {
+  local vault="$1"
+  local -a who=()
+  git -C "$vault" init -q
+  git -C "$vault" add -A
+  if [ -z "$(git -C "$vault" config user.email 2>/dev/null)" ] || [ -z "$(git -C "$vault" config user.name 2>/dev/null)" ]; then
+    who=(-c user.name=KeyBrain -c user.email=keybrain@localhost)
+    warn "git has no name or email on this computer, so the vault's first commit is signed \"KeyBrain\"."
+    warn "  To use yours: git config --global user.name \"Your Name\"; git config --global user.email you@example.com"
+  fi
+  git -C "$vault" ${who[@]+"${who[@]}"} commit -q -m "init: KeyBrain knowledge vault"
+}
+
 # Guard: stop execution when sourced (e.g., by tests)
+# A vault path like "Notes" or "~/Notes" becomes absolute, so every later
+# step (and the saved config) points at the same folder after "cd".
+abs_vault_path() {
+  local p="$1"
+  # shellcheck disable=SC2088  # matches a literal "~" typed by the user
+  case "$p" in
+    "~") p="$HOME" ;;
+    "~/"*) p="$HOME/${p#\~/}" ;;
+  esac
+  case "$p" in
+    /*) ;;
+    *) p="$PWD/$p" ;;
+  esac
+  while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
+  printf '%s\n' "$p"
+}
+
 [[ "${BASH_SOURCE[0]}" != "${0}" ]] && return 0
 
 # Parse arguments
@@ -426,6 +460,7 @@ if [ "$NON_INTERACTIVE" = false ]; then
   read -r -p "Path [Enter for $VAULT_DIR]: " USER_PATH
   VAULT_DIR="${USER_PATH:-$VAULT_DIR}"
 fi
+VAULT_DIR="$(abs_vault_path "$VAULT_DIR")"
 
 if [ -z "$RUNTIME_DIR" ]; then
   RUNTIME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/keybrain"
@@ -581,6 +616,7 @@ if [ "$VAULT_REPO_DIR" != "$VAULT_DIR" ]; then
   else
     log "Copying vault to $VAULT_DIR..."
     copy_framework_to_vault "$VAULT_REPO_DIR" "$VAULT_DIR"
+    VAULT_COPIED=true
   fi
 else
   log "Already at vault: $VAULT_DIR"
@@ -788,23 +824,20 @@ cd "$VAULT_DIR"
 if [ "$SKIP_GIT" = true ]; then
   log "Skipping git initialization."
 elif [ ! -d ".git" ]; then
-  git init
-  git add -A
-  git commit -m "init: KeyBrain knowledge vault"
+  init_vault_git "$VAULT_DIR"
   log "Git initialized."
-  echo ""
-  warn "To connect with GitHub:"
-  warn "  1. Install gh CLI: brew install gh"
-  warn "  2. Authenticate: gh auth login"
-  warn "  3. Create repo: gh repo create keybrain-vault --private --source=. --remote=origin --push"
+  log "Optional backup to a private GitHub repo: gh repo create keybrain-vault --private --source=. --remote=origin --push"
 else
   log "Git already initialized."
 fi
 
 # ── 14. SSH for GitHub ─────────────────────────────────────
-step "Verifying SSH for GitHub"
-if ! ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null; then
-  warn "Could not add GitHub to known_hosts. Check your connection."
+# Only for people who already use SSH: nothing to do on a fresh computer.
+if [ -d "$HOME/.ssh" ] && ! ssh-keygen -F github.com >/dev/null 2>&1; then
+  step "Verifying SSH for GitHub"
+  if ! ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null; then
+    warn "Could not add GitHub to known_hosts. Check your connection."
+  fi
 fi
 
 # ── 15. Open Obsidian ──────────────────────────────────────
@@ -814,35 +847,29 @@ if [ "$SKIP_OBSIDIAN" = false ] && [ "$PLATFORM" = "macos" ] && [ -d "/Applicati
   open -a Obsidian "$VAULT_DIR" 2>/dev/null || true
 fi
 
+# The agents' skills were just installed from this new vault: record its
+# version, so the first kb command doesn't refresh them a second time.
+if [ "$VAULT_COPIED" = true ] && [ -f "$VAULT_DIR/bin/kb-lib.sh" ] && [ -f "$VAULT_DIR/VERSION" ]; then
+  (
+    # shellcheck source=../bin/kb-lib.sh
+    . "$VAULT_DIR/bin/kb-lib.sh"
+    state=$(kb_state_or_legacy "$VAULT_DIR")
+    mkdir -p "$state" && printf '%s\n' "$(tr -d '[:space:]' < "$VAULT_DIR/VERSION")" > "$state/skills-version"
+  ) 2>/dev/null || true
+fi
+
 # ── Summary ────────────────────────────────────────────────
 echo ""
-echo "┌─────────────────────────────────────────────────────────┐"
-echo "│  KeyBrain installed and ready                           │"
-echo "│                                                          │"
-echo "│  Commands (open a new terminal):                        │"
-echo "│    kb \"text or URL\"    → save to inbox                  │"
-echo "│    kb add <file>      → copy file to inbox              │"
-echo "│    kb process         → process inbox now               │"
-echo "│    kb status          → vault status                    │"
-echo "│    kb doctor          → installation health check       │"
-echo "│    kb init            → change processing agent/model   │"
-echo "│    kb update          → update KeyBrain framework       │"
-echo "│                                                          │"
-echo "│  Agent skill installed:                                 │"
-echo "│    keybrain             → search and save KB context    │"
-echo "│    Trigger: \"busca en mi kb\" / \"search my KB\"          │"
-echo "│                                                          │"
-echo "│  Set up auto-processing (copy-paste to your agent):     │"
-echo "│    \"Configure a cron job to run \$KB_VAULT/bin/          │"
-echo "│     process-inbox.sh every 15 minutes.\"                 │"
-echo "│    Or inspect/generate cron with: kb cron status         │"
-echo "│    Example model pin: kb cron print --process-model ... │"
-echo "│                                                          │"
-echo "│  Set up nightly dream (memory consolidation):           │"
-echo "│    \"Configure cron: 0 2 * * * \$KB_VAULT/bin/kb-dream\"  │"
-echo "│                                                          │"
-echo "│  AI agent instructions configured:                      │"
-echo "│    ~/.github/copilot-instructions.md  (Copilot)        │"
-echo "│    ~/.aiassistant/rules/keybrain.md   (JetBrains AI)   │"
-echo "└─────────────────────────────────────────────────────────┘"
+log "KeyBrain is installed in $VAULT_DIR"
+echo ""
+echo "  Open a new terminal, then try:"
+echo "    kb \"https://example.com/an-article\"   save a link or a thought"
+echo "    kb process                            turn the inbox into notes now"
+echo "    kb search \"what I saved\"              find it again"
+echo ""
+echo "  Process the inbox by itself every 15 minutes:"
+echo "    kb cron install"
+echo ""
+echo "  In your agent, say \"search my KB\" or \"busca en mi kb\"."
+echo "  Every command: kb help     Something wrong: kb doctor"
 echo ""

@@ -9,14 +9,14 @@ I want to install KeyBrain, an AI-powered personal knowledge base.
 
 Please do the following:
 
-1. Clone the KeyBrain repository:
-   git clone https://github.com/raomaster/keybrain.git /tmp/keybrain-install
+1. Ask me where I want my notes if you don't know (default ~/Knowledge).
+   Then install KeyBrain with its one-line installer. It downloads the latest
+   release, checks its published SHA-256 checksum and runs the installer:
+   curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash -s -- -y
+   (add --vault-path PATH if I want my notes somewhere other than ~/Knowledge;
+   on Windows: iex "& {$(irm https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.ps1)} -Yes")
 
-2. Run the installer:
-   bash /tmp/keybrain-install/setup/install.sh
-
-3. The installer will:
-   - Ask where to install (default: ~/Knowledge, or any path like ~/Google Drive/Knowledge)
+2. The installer will:
    - Install dependencies (Git, Node.js, Python 3.12, Obsidian, markitdown)
    - Create a Python virtual environment with ChromaDB
    - Set up CLI commands (kb, kb-search-semantic, kb-index)
@@ -24,18 +24,18 @@ Please do the following:
    - Fall back to copying the skill to known global agent skill directories
    - Configure permissions
 
-4. After installation, please also:
-   - Configure a cron job to run $KB_VAULT/bin/process-inbox.sh every 15 minutes
+3. After installation, please also:
+   - Turn on automatic processing: kb cron install
    - Verify the scheduled jobs with: kb cron status
    - If I want to pin a cheaper or more expensive processing model, generate cron with:
      kb cron print --process-model "provider/model"
-   - Index the vault: kb-index
+   - Index the vault: kb index
 
-5. Verify everything works:
+4. Verify everything works:
    - kb status (should show "Inbox: 0 pending file(s)")
    - kb doctor (should show installation health checks)
    - kb cron status (should show process/dream cron status)
-   - kb-index (should index the initial content)
+   - kb index (should index the initial content)
 
 That's it! My vault should be ready.
 ```

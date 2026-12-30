@@ -107,6 +107,31 @@ foreach ($kb in @("$vault\bin\kb.ps1", $generatedPath)) {
     Check "$label without arguments exits 1" { $LASTEXITCODE -eq 1 }
 }
 
+# 4. get.ps1, the one-line installer, against a fake release on 127.0.0.1.
+$getWork = Join-Path $work "get"
+New-Item -ItemType Directory -Path $getWork | Out-Null
+$server = Start-Process -FilePath $Python -ArgumentList @("$Repo\tests\windows\fake_release.py", $getWork) -PassThru -WindowStyle Hidden
+try {
+    for ($i = 0; $i -lt 50 -and -not (Test-Path "$getWork\port"); $i++) { Start-Sleep -Milliseconds 200 }
+    $port = (Get-Content "$getWork\port" -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $record = "$getWork\install-args.txt"
+
+    $env:KB_GET_API_BASE = "http://127.0.0.1:$port/good"
+    $out = & $Shell -NoProfile -ExecutionPolicy Bypass -File "$Repo\setup\get.ps1" -Yes -VaultPath "C:\KB Test" 2>&1 | Out-String
+    Check "get.ps1 verifies the checksum" { $out -match "Checksum verified" }
+    Check "get.ps1 runs install.ps1 with the options" {
+        (Test-Path $record) -and ((Get-Content -Raw $record) -match "-NonInteractive") -and ((Get-Content -Raw $record) -match "KB Test")
+    }
+    Remove-Item $record -ErrorAction SilentlyContinue
+
+    $env:KB_GET_API_BASE = "http://127.0.0.1:$port/bad"
+    $out = & $Shell -NoProfile -ExecutionPolicy Bypass -File "$Repo\setup\get.ps1" -Yes 2>&1 | Out-String
+    Check "get.ps1 refuses a wrong checksum" { ($LASTEXITCODE -ne 0) -and $out -match "doesn't match" -and -not (Test-Path $record) }
+} finally {
+    Remove-Item Env:KB_GET_API_BASE -ErrorAction SilentlyContinue
+    if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+}
+
 Remove-Item -Recurse -Force $work
 if ($script:Failures -gt 0) {
     Write-Host "$script:Failures check(s) failed."

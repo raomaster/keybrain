@@ -16,6 +16,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# A path like "Notes" or "~\Notes" becomes absolute, so the saved KB_VAULT
+# points at the same folder from anywhere.
+$VaultPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($VaultPath).TrimEnd('\', '/')
 $GREEN  = "Green"
 $YELLOW = "Yellow"
 $RED    = "Red"
@@ -243,7 +246,7 @@ switch (`$Command) {
     }
     "open" { Start-Process explorer.exe `$VAULT }
     default {
-        if (-not `$Command) { Write-Host "Usage: kb <text> | kb add <file> | kb process | kb status | kb cron status | kb doctor"; exit 1 }
+        if (-not `$Command) { Write-Host "Usage: kb <text> | kb add <file> | kb search <query> | kb process | kb status | kb cron status | kb doctor"; exit 1 }
         `$content = `$Command
         if (`$ArgText) { `$content += " `$ArgText" }
         `$content | Out-File -FilePath "`$INBOX\`$TIMESTAMP.md" -Encoding utf8
@@ -415,7 +418,14 @@ Push-Location $VaultPath
 if (-not (Test-Path ".git")) {
     git init
     git add -A
-    git commit -m "init: KeyBrain knowledge vault"
+    # Without a git name or email yet, sign only this first commit as KeyBrain.
+    if (-not (git config user.email) -or -not (git config user.name)) {
+        Warn "git has no name or email on this computer, so the vault's first commit is signed 'KeyBrain'."
+        Warn "  To use yours: git config --global user.name 'Your Name'; git config --global user.email you@example.com"
+        git -c user.name=KeyBrain -c user.email=keybrain@localhost commit -q -m "init: KeyBrain knowledge vault"
+    } else {
+        git commit -q -m "init: KeyBrain knowledge vault"
+    }
     Log "Git initialized."
     Warn "To connect with GitHub:"
     Warn "  1. gh auth login"

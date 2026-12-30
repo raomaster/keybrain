@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- One-line install: `curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash` (macOS, Linux, WSL2) and `irm .../setup/get.ps1 | iex` (Windows). It downloads the latest release, checks it against the release's `SHA256SUMS` like `kb update` does, and only then runs that release's installer. Nothing is cloned. Piped into bash, the installer's questions go to your terminal; `-y` takes the defaults with no questions, `--version vX.Y.Z` installs a given release, and every `install.sh` option passes through. Releases before 0.6.0 have no checksums, so it refuses them.
+- `kb search <query>` and `kb index`, so you don't need to learn `kb-search-semantic` and `kb-index` (both still work, with the same options). On Windows `kb.ps1` already had them.
+- `kb help` (also `kb -h`, `kb --help`) lists every command in groups. `kb` alone now shows only the few commands most people need. Both are in Spanish when your terminal's language is Spanish (`LANG=es_...`, or `KB_LANG=es`).
+
+### Changed
+- The installer ends with three commands to try and `kb cron install` for automatic processing, instead of a long box that asked you to copy-paste a cron line to your agent.
+- `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.
+
+### Fixed
+- The installer stopped at its last step on a computer where git had no name or email yet. That first vault commit is now signed "KeyBrain", with a line on how to set your own; the git config is not changed.
+- On a fresh computer the installer no longer prints an error about `~/.ssh/known_hosts` (the GitHub SSH step now runs only if you use SSH, and never adds github.com twice), and the first `kb` command after installing no longer refreshes the skills it just installed.
+- A relative vault path (`--vault-path Notes`, or `~/Notes` typed at the question) is now turned into a full path, so the vault, its git repo and the saved config all point at the same folder.
+- `kb -h` and `kb --help` saved a note called "-h" or "--help"; they now show the help.
+
 ## [0.7.0] - 2026-12-30
 Backward compatible: `kb update` is still all you need, from 0.6.0, 0.5.1, 0.5.0 or 0.4.1.
 
