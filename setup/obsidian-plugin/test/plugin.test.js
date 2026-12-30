@@ -161,11 +161,31 @@ test('status combines kb status --json and kb doctor, and repair runs kb doctor 
   assert.equal(report.error, '');
   assert.equal(report.status.search_index.exists, false);
   assert.equal(report.checked, true);
+  assert.equal(report.doctorError, '');
   assert.deepEqual(report.problems, [{ level: 'warn', text: 'search index not built', fix: 'kb index' }]);
   notices.length = 0;
   await plugin.repair();
   assert.deepEqual(notices, ['Repair finished.']);
   const args = fs.readFileSync(path.join(base, 'args'), 'utf8').trim().split('\n').sort();
   assert.deepEqual(args, ['doctor', 'doctor --fix', 'status --json']);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('status says when kb doctor could not run', { skip: process.platform === 'win32' }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-plugin-'));
+  fs.mkdirSync(path.join(base, 'bin'));
+  const kb = path.join(base, 'bin', 'kb');
+  fs.writeFileSync(kb, [
+    '#!/usr/bin/env bash',
+    'if [ "$1" = "status" ]; then echo \'{"version":"0.7.0","inbox":{"pending":0}}\'; exit 0; fi',
+    'echo "bash: not found" >&2; exit 127',
+  ].join('\n'));
+  fs.chmodSync(kb, 0o755);
+  const plugin = new KeyBrainPlugin(fakeApp(base));
+  await plugin.onload();
+  const report = await plugin.status();
+  assert.equal(report.checked, false);
+  assert.notEqual(report.doctorError, '');
+  assert.equal(report.status.version, '0.7.0');
   fs.rmSync(base, { recursive: true, force: true });
 });

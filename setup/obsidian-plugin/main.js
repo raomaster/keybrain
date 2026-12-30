@@ -60,6 +60,8 @@ const TEXT = {
     unknownModel: (what) => `${what} uses the agent's default model; KeyBrain can't tell if it is local.`,
     filing: 'Filing the inbox',
     allGood: 'Everything works.',
+    doctorFailed: (msg) => `The health check couldn't run: ${msg}`,
+    doctorFix: 'Run kb doctor in a terminal to see why.',
     problemsHead: 'Needs attention',
     repair: 'Repair what is safe',
     repairing: 'Repairing...',
@@ -110,6 +112,8 @@ const TEXT = {
     unknownModel: (what) => `${what} usa el modelo por defecto del agente; KeyBrain no sabe si es local.`,
     filing: 'Procesar el inbox',
     allGood: 'Todo funciona.',
+    doctorFailed: (msg) => `No se pudo revisar la salud de KeyBrain: ${msg}`,
+    doctorFix: 'Ejecuta kb doctor en una terminal para ver por qué.',
     problemsHead: 'Necesita atención',
     repair: 'Reparar lo seguro',
     repairing: 'Reparando...',
@@ -437,6 +441,12 @@ class StatusModal extends Modal {
     if (info.search_index) el.createDiv({ text: info.search_index.exists ? t.indexReady : t.indexMissing });
     if (info.last_commit && info.last_commit.relative) el.createDiv({ text: t.lastChange(info.last_commit.relative) });
     for (const line of privacySummary(info.privacy, t)) el.createDiv({ text: line });
+    if (report.doctorError) {
+      const box = el.createDiv({ cls: 'keybrain-problem-fail' });
+      box.createDiv({ text: t.doctorFailed(report.doctorError) });
+      box.createDiv({ text: t.doctorFix, cls: 'keybrain-result-path' });
+      return;
+    }
     if (!report.checked) return;
     if (!report.problems.length) {
       el.createDiv({ text: t.allGood, cls: 'keybrain-result-title keybrain-status-ok' });
@@ -578,13 +588,16 @@ class KeyBrainPlugin extends Plugin {
 
   // kb status --json and kb doctor together, for the status window.
   async status() {
-    const report = { status: null, problems: [], checked: false, error: '' };
+    const report = { status: null, problems: [], checked: false, error: '', doctorError: '' };
     const [status, doctor] = await Promise.allSettled([this.runKb(['status', '--json']), this.runKb(['doctor'])]);
     if (status.status === 'fulfilled') {
       report.status = parseStatus(status.value.stdout);
       if (report.status.error) report.error = report.status.error;
     } else report.error = status.reason.message;
-    if (doctor.status === 'fulfilled') Object.assign(report, parseDoctor(doctor.value.stdout));
+    if (doctor.status === 'fulfilled') {
+      Object.assign(report, parseDoctor(doctor.value.stdout));
+      if (!report.checked) report.doctorError = lastLine(doctor.value.stdout) || `exit ${doctor.value.code}`;
+    } else report.doctorError = doctor.reason.message;
     return report;
   }
 
