@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.
 
 ### Fixed
+- Search and `kb ask` no longer return KeyBrain's own documentation (README, CHANGELOG, the guide, use cases, design notes, tests) that the installer puts at the top of your vault. Only those exact names at the top level are left out; a `README.md` or a `docs/` note of yours inside your folders is still found. The next `kb index` removes them from the index by itself.
 - The installer stopped at its last step on a computer where git had no name or email yet. That first vault commit is now signed "KeyBrain", with a line on how to set your own; the git config is not changed.
 - On a fresh computer the installer no longer prints an error about `~/.ssh/known_hosts` (the GitHub SSH step now runs only if you use SSH, and never adds github.com twice), and the first `kb` command after installing no longer refreshes the skills it just installed.
 - A relative vault path (`--vault-path Notes`, or `~/Notes` typed at the question) is now turned into a full path, so the vault, its git repo and the saved config all point at the same folder.

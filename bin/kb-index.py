@@ -37,13 +37,24 @@ STATE_FILE = DB_PATH / "index_state.json"
 SKIP_DIRS = {".git", ".obsidian", ".venv", ".chromadb", ".keybrain", "logs", "bin", "setup", "templates"}
 SKIP_FILES = {"INSTALL-PROMPT.md"}
 EXCLUDED_PATHS = {"memory", "MEMORY.md"}
+# KeyBrain's own documentation, shipped at the top of the vault by the
+# installer. Searching it would put KeyBrain's guide and changelog among your
+# notes, and kb ask would cite them. Only these exact top-level names.
+PRODUCT_DOCS = {"README.md", "README.es.md", "CHANGELOG.md", "CONTRIBUTING.md",
+                "CODE_OF_CONDUCT.md", "SECURITY.md", "AGENT_SAFETY.md",
+                "ROADMAP.md", "CLAUDE.md", "AGENTS.md", "tests"}
+PRODUCT_DOC_PREFIXES = {("docs", "superpowers"), ("docs", "use-cases"), ("docs", "guide.md"),
+                        ("docs", "guide.es.md"), ("docs", "assets"), ("docs", "launch"),
+                        ("docs", "README.md"), ("docs", "README.es.md")}
 # Safety copies kept by kb process; the processed notes are indexed instead.
 EXCLUDED_PREFIXES = {("inbox", ".archive")}
 
 
 def should_index(path: Path, vault_root: Path) -> bool:
     rel = path.relative_to(vault_root)
-    if rel.parts[0] in EXCLUDED_PATHS:
+    if rel.parts[0] in EXCLUDED_PATHS or rel.parts[0] in PRODUCT_DOCS:
+        return False
+    if any(rel.parts[:len(p)] == p for p in PRODUCT_DOC_PREFIXES):
         return False
     if any(rel.parts[:len(p)] == p for p in EXCLUDED_PREFIXES):
         return False
