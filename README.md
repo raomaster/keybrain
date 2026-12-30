@@ -103,7 +103,8 @@ Agents must not update KeyBrain by running destructive git commands such as `git
 | `kb "text or URL"` | Save text or URL to inbox |
 | `kb init` | Guided setup: vault, processing agent and model, optional example note. Asks before saving (`--yes` and options for scripts). `kb init some words` is still saved as a note |
 | `kb add <file>` | Copy file (PDF, Word, Excel, etc.) to inbox |
-| `kb process` | Force inbox processing now |
+| `kb process` | Force inbox processing now. On a computer that isn't this vault's processor it explains and stops; `kb process --here` processes there once anyway |
+| `kb processor` | Show which computer processes this vault's inbox; `kb processor here` makes it this one |
 | `kb status` | Show pending inbox count + last commit |
 | `kb status --json` | Same status as JSON for agents: version, vault, pending inbox, last commit, search index |
 | `kb get-note <path>` | Print one note of the vault (`--max-tokens N` to cut it, `--json` for path, title, size and content) |
@@ -232,6 +233,14 @@ Only one inbox run works at a time: if cron starts a run while another is still 
 ### Knowing when cron fails
 
 Each KeyBrain cron line ends with `; echo $? > '<state>/cron-<job>.last'`, so the state folder records when each job last ran and how it ended. It is written even when cron could not open the script, for example when macOS keeps cron out of an external disk, iCloud, Google Drive, Documents, Desktop or Downloads. `kb cron status` and `kb doctor` read it and warn when the last run failed (with the last line of its log), when a job never ran after it was set up, or when runs stopped. This is the "ping after the command" that [healthchecks.io](https://healthchecks.io/docs/monitoring_cron_jobs/) and similar monitors use, kept in a local file. Crontab lines from earlier versions get it the next time you run `kb` from a terminal, with a copy of the old crontab.
+
+### One computer processes the inbox
+
+When the vault syncs between computers (Google Drive, OneDrive, iCloud, git), only one of them processes the inbox, so the same note is never classified twice. The first computer that finds files to process takes the role and writes it in `.keybrain/processor`, which syncs with the vault. The others leave the inbox alone: their cron runs log that they skipped. `kb processor` shows which computer it is, and `kb processor here` moves the role to the computer you are on. `kb doctor` shows it too.
+
+### When cron can't reach the vault (macOS)
+
+macOS keeps cron out of external disks, iCloud, Google Drive and other cloud folders, and out of Documents, Desktop and Downloads. There, a cron line for the inbox can't even open the script. On such a computer `kb` processes the inbox itself in the background when you use it from a terminal (any command that adds or reads notes): at most every 15 minutes (`KB_BACKGROUND_EVERY_MIN`) and 20 files at a time (`KB_PROCESS_BATCH`), oldest first, with its log in `background.log` of the state folder. It only does this when a cron line for the inbox is installed, this computer is the vault's processor, and either the vault is in one of those folders or the cron run mark shows that cron can't run the job. `KB_BACKGROUND_PROCESS=false` turns it off. Giving `cron` Full Disk Access in System Settings › Privacy & Security also works, but it opens every file on the Mac to cron, so KeyBrain doesn't ask for it.
 
 ### Compact search for agents
 

@@ -215,7 +215,7 @@ report_last_run() {
 }
 
 check_cron() {
-  local cron_text line
+  local cron_text line reason
   echo ""
   echo "Cron"
   cron_text="$(load_crontab)"
@@ -223,6 +223,9 @@ check_cron() {
   if [ -n "$line" ]; then
     ok "process-inbox cron found"
     report_last_run "process-inbox" "$line"
+    if declare -F kb_background_reason >/dev/null && reason=$(kb_background_reason "$VAULT" "$line"); then
+      ok "kb processes the inbox in the background when you use it from a terminal, because $reason (KB_BACKGROUND_PROCESS=false turns it off)"
+    fi
   else
     warn "process-inbox cron missing; generate one with kb cron print"
   fi
@@ -267,6 +270,9 @@ check_state() {
   fi
   if [ -f "$(kb_config_file)" ]; then
     ok "settings file: $(kb_config_file)"
+  fi
+  if declare -F kb_processor_describe >/dev/null; then
+    ok "inbox processed by: $(kb_processor_describe "$VAULT")"
   fi
 }
 
