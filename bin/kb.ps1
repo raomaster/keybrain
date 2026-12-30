@@ -10,6 +10,9 @@ if (-not $VAULT) { $VAULT = Split-Path -Parent $PSScriptRoot }
 $RUNTIME = "$env:LOCALAPPDATA\KeyBrain"
 $VENV = $env:KB_VENV
 if (-not $VENV) { $VENV = "$RUNTIME\venv" }
+# Telemetry off for onnxruntime and ChromaDB, unless you set these yourself.
+if (-not $env:ORT_DISABLE_TELEMETRY) { $env:ORT_DISABLE_TELEMETRY = "1" }
+if (-not $env:ANONYMIZED_TELEMETRY) { $env:ANONYMIZED_TELEMETRY = "False" }
 $CHROMADB = $env:KB_CHROMADB
 if (-not $CHROMADB) { $CHROMADB = "$RUNTIME\chromadb" }
 $env:KB_VAULT = $VAULT
@@ -69,6 +72,8 @@ switch ($Command) {
         Write-Host "Inbox: $count pending file(s)"
         Push-Location $VAULT; $last = git log -1 --format="%ar - %s" 2>$null; Pop-Location
         Write-Host "Last commit: $last"
+        $lang = if ((Get-UICulture).Name -like "es*") { "es" } else { "en" }
+        if (Test-Path "$VAULT\bin\kb_cli.py") { & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_cli.py" privacy --lang $lang 2>$null }
     }
     "get-note" {
         & "$VENV\Scripts\python.exe" "$VAULT\bin\kb_cli.py" get-note @KbArgs

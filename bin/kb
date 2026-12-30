@@ -78,6 +78,10 @@ if [ -f "$VAULT/bin/kb-lib.sh" ]; then
   . "$VAULT/bin/kb-lib.sh"
   kb_load_config
 fi
+# Telemetry off for onnxruntime (search's embedding model) and ChromaDB.
+# A value you set yourself wins. See bin/kb_paths.py.
+export ORT_DISABLE_TELEMETRY="${ORT_DISABLE_TELEMETRY:-1}"
+export ANONYMIZED_TELEMETRY="${ANONYMIZED_TELEMETRY:-False}"
 
 # Stop with a clear message instead of writing into a folder that isn't a vault.
 require_vault() {
@@ -435,6 +439,9 @@ case "${1:-}" in
     count=$(find "$INBOX" -type f ! -name '.gitkeep' ! -path "$(glob_escape "$INBOX")/.archive/*" 2>/dev/null | wc -l | tr -d ' ')
     echo "Inbox: $count pending file(s)"
     echo "Last commit: $(cd "$VAULT" && git log -1 --format='%ar — %s' 2>/dev/null || echo 'no commits')"
+    if [ -f "$VAULT/bin/kb_cli.py" ]; then
+      "$(kb_python)" "$VAULT/bin/kb_cli.py" privacy --lang "$(kb_lang)" 2>/dev/null || true
+    fi
     ;;
 
   get-note)

@@ -19,6 +19,17 @@ import re
 import sys
 from pathlib import Path
 
+# Telemetry off before ChromaDB or onnxruntime load. onnxruntime's official
+# builds send usage events to Microsoft unless ORT_DISABLE_TELEMETRY=1 is set
+# before it starts (its Privacy.md); ChromaDB reads ANONYMIZED_TELEMETRY.
+# setdefault: a value you set yourself wins.
+TELEMETRY_OFF = {"ORT_DISABLE_TELEMETRY": "1", "ANONYMIZED_TELEMETRY": "False"}
+for _key, _value in TELEMETRY_OFF.items():
+    os.environ.setdefault(_key, _value)
+
+# Model providers that run on this computer, as OpenCode names them.
+LOCAL_PROVIDERS = ("ollama", "lmstudio", "llama.cpp", "llamacpp", "llama-cpp", "local")
+
 CONFIG_KEYS = ("KB_VENV", "KB_CHROMADB")
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
@@ -123,3 +134,84 @@ def import_chromadb(as_json: bool = False):
         else:
             print(f"ERROR: {msg}", file=sys.stderr)
         sys.exit(1)
+
+
+def privacy(env=None, config=None) -> dict:
+    """Where your notes go when KeyBrain files the inbox or answers kb ask.
+
+    Search and the index always run on this computer. Filing and answering go
+    to the agent from kb init, and from it to the model's provider: on this
+    computer for Ollama, LM Studio or llama.cpp, the provider's servers
+    otherwise.
+    """
+    if env is None:
+        env = os.environ
+        config = config_get if config is None else config
+    config = config or (lambda key: None)
+    agent = (env.get("KB_PROCESS_AGENT") or "opencode").strip().lower()
+    model = (env.get("KB_PROCESS_MODEL") or "").strip()
+
+    def where(agent, model):
+        provider = model.split("/", 1)[0].lower() if "/" in model else ""
+        if agent == "claude":
+            return {"local": False, "provider": "anthropic"}
+        if provider in LOCAL_PROVIDERS:
+            return {"local": True, "provider": provider}
+        if provider:
+            return {"local": False, "provider": provider}
+        return {"local": None, "provider": None}  # the agent's own default model
+
+    # kb ask reads each setting from the environment, then the config file,
+    # in this order (kb_ask.main); filing the inbox reads only the environment.
+    def ask_setting(key):
+        return env.get(key) or config(key)
+    ask_agent = (ask_setting("KB_ASK_AGENT") or ask_setting("KB_PROCESS_AGENT")
+                 or "opencode").strip().lower()
+    ask_model = (ask_setting("KB_ASK_MODEL") or ask_setting("KB_PROCESS_MODEL") or "").strip()
+    process = dict(agent=agent, model=model or None, **where(agent, model))
+    ask = dict(agent=ask_agent, model=ask_model or None, **where(ask_agent, ask_model))
+    telemetry_off = (env.get("ORT_DISABLE_TELEMETRY") == "1"
+                     and str(env.get("ANONYMIZED_TELEMETRY", "")).lower() in ("false", "0"))
+    return {
+        "private": bool(process["local"] and ask["local"] and telemetry_off),
+        "search": "local",
+        "telemetry_off": telemetry_off,
+        "process": process,
+        "ask": ask,
+    }
+
+
+def privacy_lines(lang: str = "en") -> list:
+    """kb status lines for privacy(), each problem with the command that fixes it."""
+    info = privacy()
+    es = lang == "es"
+    lines = []
+
+    def describe(part, label_en, label_es):
+        label = label_es if es else label_en
+        name = part["model"] or (f"modelo por defecto de {part['agent']}" if es
+                                 else f"{part['agent']}'s default model")
+        if part["local"]:
+            return f"{label}: {name}, en este equipo" if es else f"{label}: {name}, on this computer"
+        if part["local"] is False:
+            return (f"{label}: {name}, envía las notas a {part['provider']}" if es
+                    else f"{label}: {name}, sends the notes to {part['provider']}")
+        return (f"{label}: {name} (no sé si es local)" if es
+                else f"{label}: {name} (can't tell if it is local)")
+
+    head = ("Privacidad: todo en este equipo" if es else "Privacy: everything stays on this computer") \
+        if info["private"] else ("Privacidad:" if es else "Privacy:")
+    lines.append(head)
+    lines.append("  " + ("Búsqueda: en este equipo" if es else "Search: on this computer"))
+    lines.append("  " + describe(info["process"], "Filing the inbox", "Procesar el inbox"))
+    if (info["ask"]["agent"], info["ask"]["model"]) != (info["process"]["agent"], info["process"]["model"]):
+        lines.append("  " + describe(info["ask"], "kb ask", "kb ask"))
+    if not info["telemetry_off"]:
+        lines.append("  " + ("Telemetría de onnxruntime o ChromaDB encendida por tu entorno."
+                             if es else "onnxruntime or ChromaDB telemetry is on in your environment."))
+        lines.append("    " + ("Arreglo: unset ORT_DISABLE_TELEMETRY ANONYMIZED_TELEMETRY" if es
+                               else "Fix: unset ORT_DISABLE_TELEMETRY ANONYMIZED_TELEMETRY"))
+    if not info["private"] and (info["process"]["local"] is not True or info["ask"]["local"] is not True):
+        lines.append("    " + ("Para no sacar notas del equipo: kb init --model ollama/<modelo>  (con OpenCode y Ollama)"
+                               if es else "To keep notes on this computer: kb init --model ollama/<model>  (OpenCode with Ollama)"))
+    return lines

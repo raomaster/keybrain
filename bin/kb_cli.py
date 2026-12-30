@@ -90,6 +90,7 @@ def cmd_status(args) -> int:
         "last_commit": last_commit(vault),
         "search_index": {"path": str(index_dir), "exists": index_dir.is_dir()},
         "process_agent": os.environ.get("KB_PROCESS_AGENT") or "opencode",
+        "privacy": kb_paths.privacy() if kb_paths else None,
         "state_dir": str(state) if state else None,
     }
     print(json.dumps(data, ensure_ascii=False, indent=2))
@@ -196,6 +197,10 @@ def main(argv=None) -> int:
     status.add_argument("--json", action="store_true", required=True,
                         help="print the status as JSON")
     status.set_defaults(func=cmd_status)
+
+    priv = sub.add_parser("privacy", help="where your notes go, for kb status")
+    priv.add_argument("--lang", choices=("en", "es"), default="en")
+    priv.set_defaults(func=lambda a: print("\n".join(kb_paths.privacy_lines(a.lang))) or 0)
 
     get = sub.add_parser("get-note", help="print one note of the vault")
     get.add_argument("path", help="note path, relative to the vault or absolute inside it")
