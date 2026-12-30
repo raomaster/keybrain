@@ -82,6 +82,8 @@ def test_answer_cites_only_the_notes_it_used(tmp_path):
     assert search_args[0] == "¿por qué no corre el cron?"
     assert "--json" in search_args and "--unique-files" in search_args
     assert search_args[search_args.index("--max-tokens") + 1] == "3000"
+    # Passages are not cut short before the budget: the answer may be late in one.
+    assert search_args[search_args.index("--preview-chars") + 1] == "12000"
 
 
 def test_opencode_gets_no_tools_and_only_the_sources(tmp_path):

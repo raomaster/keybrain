@@ -96,7 +96,11 @@ def setting(key, default=None):
 def retrieve(question, vault, results, max_tokens, hybrid):
     """Runs kb search --json and returns its payload."""
     cmd = [sys.executable, str(BIN / "kb-search-semantic.py"), question, "--json",
-           "--unique-files", "-n", str(results), "--max-tokens", str(max_tokens)]
+           "--unique-files", "-n", str(results), "--max-tokens", str(max_tokens),
+           # Whole passages: kb search cuts each one to 600 characters by
+           # default, which can drop the sentence that answers. The token
+           # budget (about 4 characters a token) is the only limit.
+           "--preview-chars", str(max(600, max_tokens * 4))]
     if hybrid:
         cmd.append("--hybrid")
     env = dict(os.environ, KB_VAULT=str(vault))
