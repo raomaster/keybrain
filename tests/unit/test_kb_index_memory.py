@@ -46,7 +46,7 @@ def test_keybrain_own_docs_are_not_indexed():
     mod = load_kb_index()
     vault = Path("/tmp/kb-test-vault")
     for rel in ["README.md", "CHANGELOG.md", "CLAUDE.md", "SECURITY.md", "tests/unit/x.md",
-                "docs/guide.md", "docs/use-cases/01-install.md", "docs/superpowers/specs/a.md"]:
+                "docs/guide.md", "docs/README.md", "docs/use-cases/01-install.md", "docs/superpowers/specs/a.md"]:
         assert not mod.should_index(vault / rel, vault), rel
 
 

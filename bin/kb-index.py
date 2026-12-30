@@ -44,7 +44,8 @@ PRODUCT_DOCS = {"README.md", "README.es.md", "CHANGELOG.md", "CONTRIBUTING.md",
                 "CODE_OF_CONDUCT.md", "SECURITY.md", "AGENT_SAFETY.md",
                 "ROADMAP.md", "CLAUDE.md", "AGENTS.md", "tests"}
 PRODUCT_DOC_PREFIXES = {("docs", "superpowers"), ("docs", "use-cases"), ("docs", "guide.md"),
-                        ("docs", "guide.es.md"), ("docs", "assets"), ("docs", "launch")}
+                        ("docs", "guide.es.md"), ("docs", "assets"), ("docs", "launch"),
+                        ("docs", "README.md"), ("docs", "README.es.md")}
 # Safety copies kept by kb process; the processed notes are indexed instead.
 EXCLUDED_PREFIXES = {("inbox", ".archive")}
 
