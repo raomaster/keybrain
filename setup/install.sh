@@ -386,6 +386,22 @@ copy_framework_to_vault() {
   log "Vault framework copied to $dest"
 }
 
+# init_vault_git <vault> → git init and a first commit. On a computer where
+# git has no name or email yet, that one commit is made as "KeyBrain" instead
+# of stopping the installer; nothing is saved to the git config.
+init_vault_git() {
+  local vault="$1"
+  local -a who=()
+  git -C "$vault" init -q
+  git -C "$vault" add -A
+  if [ -z "$(git -C "$vault" config user.email 2>/dev/null)" ] || [ -z "$(git -C "$vault" config user.name 2>/dev/null)" ]; then
+    who=(-c user.name=KeyBrain -c user.email=keybrain@localhost)
+    warn "git has no name or email on this computer, so the vault's first commit is signed \"KeyBrain\"."
+    warn "  To use yours: git config --global user.name \"Your Name\"; git config --global user.email you@example.com"
+  fi
+  git -C "$vault" ${who[@]+"${who[@]}"} commit -q -m "init: KeyBrain knowledge vault"
+}
+
 # Guard: stop execution when sourced (e.g., by tests)
 [[ "${BASH_SOURCE[0]}" != "${0}" ]] && return 0
 
@@ -788,9 +804,7 @@ cd "$VAULT_DIR"
 if [ "$SKIP_GIT" = true ]; then
   log "Skipping git initialization."
 elif [ ! -d ".git" ]; then
-  git init
-  git add -A
-  git commit -m "init: KeyBrain knowledge vault"
+  init_vault_git "$VAULT_DIR"
   log "Git initialized."
   echo ""
   warn "To connect with GitHub:"

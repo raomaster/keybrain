@@ -408,7 +408,14 @@ Push-Location $VaultPath
 if (-not (Test-Path ".git")) {
     git init
     git add -A
-    git commit -m "init: KeyBrain knowledge vault"
+    # Without a git name or email yet, sign only this first commit as KeyBrain.
+    if (-not (git config user.email) -or -not (git config user.name)) {
+        Warn "git has no name or email on this computer, so the vault's first commit is signed 'KeyBrain'."
+        Warn "  To use yours: git config --global user.name 'Your Name'; git config --global user.email you@example.com"
+        git -c user.name=KeyBrain -c user.email=keybrain@localhost commit -q -m "init: KeyBrain knowledge vault"
+    } else {
+        git commit -q -m "init: KeyBrain knowledge vault"
+    }
     Log "Git initialized."
     Warn "To connect with GitHub:"
     Warn "  1. gh auth login"
