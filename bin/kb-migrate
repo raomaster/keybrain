@@ -180,12 +180,25 @@ quote() {
   printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
+# replace_all <text> <old> <new> → text with every literal <old> replaced.
+# Plain string search: ${var//pat/rep} parses quotes and & differently in
+# bash 3.2 (macOS) and 5.2, and paths may hold * ? [ or &.
+replace_all() {
+  local text="$1" old="$2" new="$3" out=""
+  [ -n "$old" ] || { printf '%s' "$text"; return; }
+  while [[ "$text" == *"$old"* ]]; do
+    out="$out${text%%"$old"*}$new"
+    text="${text#*"$old"}"
+  done
+  printf '%s' "$out$text"
+}
+
 # rewrite_cron_line <line> → the line with logs pointed at the state folder
 # and KB_VENV/KB_CHROMADB added to the inbox job when the terminal sets them.
 rewrite_cron_line() {
   local line="$1" p head rest assign="" key
   while IFS= read -r p; do
-    line="${line//"$p/logs/cron"/"$STATE/cron"}"
+    line=$(replace_all "$line" "$p/logs/cron" "$STATE/cron")
   done < <(vault_prefixes)
   case "$line" in *process-inbox.sh*) ;; *) printf '%s' "$line"; return ;; esac
   for key in KB_VENV KB_CHROMADB; do
