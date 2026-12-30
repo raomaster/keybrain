@@ -31,9 +31,13 @@ runtime directories, git remotes, or vault content.
 Options:
   --strict   Exit non-zero when warnings are present.
   --fix      Before checking, repair what is safe to repair: create missing
-             vault folders and an empty wiki index, and make KeyBrain's own
-             commands executable. Never deletes, overwrites or moves a file,
-             and never touches crontab, git or the search index.
+             vault folders and an empty wiki index, make KeyBrain's own
+             commands executable, and create KeyBrain's Python environment
+             (KB_VENV) or install its Python parts there when they are missing
+             or older than this version. Never deletes, overwrites or moves a
+             note, and never touches crontab, git or the search index.
+
+Every problem it finds ends with a "Fix:" line naming the command to run.
 EOF
 }
 
@@ -61,6 +65,11 @@ fail() {
   echo "[FAIL] $*"
 }
 
+# fix <command> → after a warning or failure, the command that repairs it.
+fix() {
+  echo "       Fix: $*"
+}
+
 check_dir() {
   local path="$1"
   local label="$2"
@@ -68,6 +77,7 @@ check_dir() {
     ok "$label exists: $path"
   else
     fail "$label missing: $path"
+    fix "$(fix_for_missing "$path")"
   fi
 }
 
@@ -78,7 +88,17 @@ check_file() {
     ok "$label exists: $path"
   else
     fail "$label missing: $path"
+    fix "$(fix_for_missing "$path")"
   fi
+}
+
+# fix_for_missing <path> → what brings back a missing vault folder or file.
+fix_for_missing() {
+  case "$1" in
+    "$VAULT") echo "set KB_VAULT to your vault (export KB_VAULT=\"/path/to/Knowledge\"), or install: curl -fsSL https://raw.githubusercontent.com/raomaster/keybrain/main/setup/get.sh | bash" ;;
+    "$VAULT"/inbox|"$VAULT"/raw|"$VAULT"/wiki|"$VAULT"/decisions|"$VAULT"/wiki/_index.md) echo "kb doctor --fix" ;;
+    *) echo "kb update   (it restores KeyBrain's own files and leaves your notes alone)" ;;
+  esac
 }
 
 check_executable() {
@@ -88,8 +108,10 @@ check_executable() {
     ok "$label executable: $path"
   elif [ -f "$path" ]; then
     warn "$label exists but is not executable: $path"
+    fix "kb doctor --fix"
   else
     fail "$label missing: $path"
+    fix "$(fix_for_missing "$path")"
   fi
 }
 
@@ -154,16 +176,30 @@ check_runtime() {
     if "$python_bin" -c "import chromadb" >/dev/null 2>&1; then
       ok "ChromaDB import works"
     else
-      warn "ChromaDB is not importable with $python_bin; run the installer or pip install -r requirements.txt"
+      warn "ChromaDB is not importable with $python_bin, so search and indexing don't work"
+      fix "kb doctor --fix"
     fi
   else
     fail "No usable Python found in KB_VENV or PATH"
+    fix "install Python 3.12 (https://www.python.org/downloads/), then kb doctor --fix"
+  fi
+  if [ -n "$(declare -F kb_venv_python)" ]; then
+    if [ -z "$(kb_venv_python "$VENV")" ]; then
+      warn "KeyBrain's Python environment is missing: $VENV"
+      fix "kb doctor --fix"
+    elif ! kb_deps_current "$VAULT"; then
+      warn "KeyBrain's Python parts may be older than this version (requirements.txt changed since they were installed)"
+      fix "kb doctor --fix"
+    else
+      ok "Python parts match this version's requirements.txt"
+    fi
   fi
 
   if [ -d "$CHROMADB" ]; then
     ok "ChromaDB directory exists: $CHROMADB"
   else
-    warn "ChromaDB directory missing: $CHROMADB; run kb index after setup"
+    warn "Search index not built yet: $CHROMADB"
+    fix "kb index"
   fi
 }
 
@@ -177,7 +213,8 @@ check_agent() {
       elif [ -x "${OPENCODE_BIN:-$HOME/.opencode/bin/opencode}" ]; then
         ok "OpenCode processor available: ${OPENCODE_BIN:-$HOME/.opencode/bin/opencode}"
       else
-        warn "KB_PROCESS_AGENT=opencode but opencode was not found"
+        warn "KB_PROCESS_AGENT=opencode but opencode was not found, so kb process can't run"
+        fix "install OpenCode (https://opencode.ai), or choose another agent: kb init"
       fi
       ;;
     claude)
@@ -186,11 +223,13 @@ check_agent() {
       elif [ -x "${CLAUDE_BIN:-$HOME/.local/bin/claude}" ]; then
         ok "Claude Code processor available: ${CLAUDE_BIN:-$HOME/.local/bin/claude}"
       else
-        warn "KB_PROCESS_AGENT=claude but claude was not found"
+        warn "KB_PROCESS_AGENT=claude but claude was not found, so kb process can't run"
+        fix "install Claude Code (https://claude.com/claude-code), or choose another agent: kb init"
       fi
       ;;
     *)
-      fail "Unsupported KB_PROCESS_AGENT: $KB_PROCESS_AGENT"
+      fail "Unsupported KB_PROCESS_AGENT: $KB_PROCESS_AGENT (use opencode or claude)"
+      fix "kb init"
       ;;
   esac
 
@@ -198,6 +237,7 @@ check_agent() {
     ok "Inbox processing model pinned: $KB_PROCESS_MODEL"
   else
     warn "Inbox processing model not pinned; cron will use the agent default"
+    fix "kb init   (to pick a model; optional)"
   fi
 }
 
@@ -209,6 +249,7 @@ report_last_run() {
   level="${result%%|*}"
   if [ "$level" = "warn" ]; then
     warn "$1: ${result#*|}"
+    fix "kb cron status   (it shows the end of the log)"
   else
     ok "$1: ${result#*|}"
   fi
@@ -227,7 +268,8 @@ check_cron() {
       ok "kb processes the inbox in the background when you use it from a terminal, because $reason (KB_BACKGROUND_PROCESS=false turns it off)"
     fi
   else
-    warn "process-inbox cron missing; generate one with kb cron print"
+    warn "process-inbox cron missing, so the inbox is processed only when you run kb process"
+    fix "kb cron install"
   fi
 
   line=$(printf "%s\n" "$cron_text" | grep -E 'kb-dream' | grep -v '^[[:space:]]*#' | head -1 || true)
@@ -236,6 +278,7 @@ check_cron() {
     report_last_run "kb-dream" "$line"
   else
     warn "kb-dream cron missing; generate one with kb cron print"
+    fix "kb cron install"
   fi
 }
 
@@ -245,6 +288,7 @@ check_state() {
   echo "State (this computer)"
   if ! declare -F kb_state_dir_peek >/dev/null; then
     warn "bin/kb-lib.sh is missing; run 'kb update' to restore KeyBrain's files"
+    fix "kb update"
     return
   fi
   if id=$(kb_vault_id_peek "$VAULT"); then
@@ -255,6 +299,7 @@ check_state() {
       if [ -n "$recorded" ] && [ "$recorded" != "$real" ] && [ -d "$recorded" ] \
          && [ "$(kb_vault_id_peek "$recorded" 2>/dev/null || true)" = "$id" ]; then
         warn "$recorded has the same vault id, so it looks like a copy of this vault; both share $state. To keep them apart, delete .keybrain/id in the copy (KeyBrain gives it a new one)"
+        fix "in the copy only: rm \"$recorded/.keybrain/id\""
       fi
     else
       ok "vault id $id (its backups and logs folder is created on first use)"
@@ -267,6 +312,7 @@ check_state() {
   done
   if [ "${#left[@]}" -gt 0 ]; then
     warn "still in the vault from an older version: ${left[*]}; any kb command moves them to this computer's state folder"
+    fix "kb status"
   fi
   if [ -f "$(kb_config_file)" ]; then
     ok "settings file: $(kb_config_file)"
@@ -282,18 +328,21 @@ check_git() {
   echo "Git"
   if [ ! -d "$VAULT/.git" ]; then
     warn "Vault is not a git repository; ok if you use cloud backup instead"
+    fix "optional: git -C \"$VAULT\" init"
     return
   fi
 
   ok "Vault git repository exists"
   remotes="$(git -C "$VAULT" remote -v 2>/dev/null || true)"
   if [ -z "$remotes" ]; then
-    warn "Vault git repository has no remotes configured"
+    warn "Vault git repository has no remotes configured, so it has no backup outside this computer"
+    fix "optional: cd \"$VAULT\" && gh repo create keybrain-vault --private --source=. --remote=origin --push"
     return
   fi
 
   if printf "%s\n" "$remotes" | grep -E 'raomaster/keybrain|github\.com[:/]raomaster/keybrain' >/dev/null 2>&1; then
     warn "Git remote points at the KeyBrain framework repo; expected for framework checkouts, risky for personal vaults"
+    fix "for a personal vault: git -C \"$VAULT\" remote set-url origin <your private repo>"
   else
     ok "Vault git remotes do not look like the framework repo"
   fi
@@ -305,6 +354,7 @@ check_obsidian() {
   echo "Obsidian"
   if [ ! -f "$app_json" ]; then
     warn "Obsidian app.json not found; installer can create ignore filters during setup"
+    fix "optional: open this folder as a vault in Obsidian (https://obsidian.md)"
     return
   fi
 
@@ -312,7 +362,38 @@ check_obsidian() {
     ok "Obsidian ignore filters include framework files"
   else
     warn "Obsidian ignore filters may not hide framework files"
+    fix "in Obsidian, add setup/, bin/ and CLAUDE.md under Settings > Files and links > Excluded files"
   fi
+}
+
+# fix_python → creates KB_VENV when it has no Python, and installs
+# requirements.txt there when ChromaDB can't be imported or the file changed
+# since the last install. Prints what it did; true when it changed something.
+fix_python() {
+  local base py
+  [ -f "$VAULT/requirements.txt" ] && declare -F kb_deps_sync >/dev/null || return 1
+  py=$(kb_venv_python "$VENV")
+  if [ -z "$py" ]; then
+    base=$(command -v python3.12 || command -v python3 || command -v python || true)
+    if [ -z "$base" ]; then
+      echo "[SKIP] no Python found to create $VENV; install Python 3.12 (https://www.python.org/downloads/) and run kb doctor --fix again."
+      return 1
+    fi
+    mkdir -p "$(dirname "$VENV")" 2>/dev/null || true
+    if ! "$base" -m venv "$VENV" >/dev/null 2>&1; then
+      echo "[SKIP] could not create $VENV with $base (on Debian or Ubuntu: sudo apt install python3-venv)."
+      return 1
+    fi
+    echo "[FIXED] created KeyBrain's Python environment: $VENV"
+    py=$(kb_venv_python "$VENV")
+  elif kb_deps_current "$VAULT" && "$py" -c "import chromadb" >/dev/null 2>&1; then
+    return 1
+  fi
+  if kb_deps_sync "$VAULT" "$VENV" 2>&1; then
+    echo "[FIXED] installed KeyBrain's Python parts (requirements.txt) in $VENV"
+    return 0
+  fi
+  return 1
 }
 
 # Safe repairs only: create what is missing, set the executable bit on
@@ -364,6 +445,7 @@ INDEX
   if [ ! -d "$VAULT/bin" ] || [ ! -d "$VAULT/templates" ]; then
     echo "[SKIP] bin/ or templates/ is missing; run 'kb update' to restore KeyBrain's files."
   fi
+  fix_python && changed=$((changed + 1))
   if [ "$changed" -eq 0 ]; then
     echo "  Nothing to repair."
   fi
@@ -387,6 +469,10 @@ check_obsidian
 
 echo ""
 echo "Summary: $OK_COUNT ok, $WARN_COUNT warning(s), $FAIL_COUNT failure(s)"
+if [ $((WARN_COUNT + FAIL_COUNT)) -gt 0 ]; then
+  echo "Each problem above has a \"Fix:\" line that says what to do."
+  [ "$FIX" = true ] || echo "To repair everything that is safe to repair at once: kb doctor --fix"
+fi
 
 if [ "$FAIL_COUNT" -gt 0 ]; then
   exit 1

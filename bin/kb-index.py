@@ -120,7 +120,10 @@ def delete_chunks(col, rel_path: str) -> None:
 
 
 def index_vault(force: bool = False, model: str = None):
-    import chromadb
+    if kb_paths is not None:
+        chromadb = kb_paths.import_chromadb()
+    else:
+        import chromadb
     embedder = None
     state_file = STATE_FILE
     if model:

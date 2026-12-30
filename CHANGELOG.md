@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb search <query>` and `kb index`, so you don't need to learn `kb-search-semantic` and `kb-index` (both still work, with the same options). On Windows `kb.ps1` already had them.
 - `kb help` (also `kb -h`, `kb --help`) lists every command in groups. `kb` alone now shows only the few commands most people need. Both are in Spanish when your terminal's language is Spanish (`LANG=es_...`, or `KB_LANG=es`).
 
+- After an update that changes `requirements.txt` (a new or pinned Python package), the first `kb` command installs it once in KeyBrain's venv, so `kb update` stays the only step. It never installs into the system Python, takes about a second when nothing is missing, and doesn't retry on every command if it fails (`kb doctor --fix` tries again). `KB_DEPS_SYNC=false` turns it off. This also brings the `tokenizers<1` fix of 0.6.0 to vaults that updated from 0.5.x.
+- Every problem `kb doctor` finds ends with a `Fix:` line that names the command to run. `kb doctor --fix` now also creates KeyBrain's Python environment when it's missing and installs its Python parts there.
+- `kb search` and `kb index` without ChromaDB installed say `Fix: kb doctor --fix` instead of a Python traceback, and the inbox processor names `kb init` when its agent isn't installed.
+
 ### Changed
 - The installer ends with three commands to try and `kb cron install` for automatic processing, instead of a long box that asked you to copy-paste a cron line to your agent.
 - `kb search ...` with unquoted words now searches instead of saving a note that starts with "search". A quoted note (`kb "search for a flat"`) is saved as before, and so is `kb help` followed by more words.

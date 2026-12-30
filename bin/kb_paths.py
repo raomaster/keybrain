@@ -103,3 +103,23 @@ def state_dir(vault, create: bool = True):
     except OSError:
         return None
     return path
+
+
+def import_chromadb(as_json: bool = False):
+    """ChromaDB, or a clear message with the command that fixes it.
+
+    Without it (no venv, a venv made by hand, or a failed install) Python would
+    stop with a long ModuleNotFoundError; this says what to run instead.
+    """
+    try:
+        import chromadb
+        return chromadb
+    except ImportError:
+        msg = (f"KeyBrain's search tools are not installed for {sys.executable}. "
+               "Fix: kb doctor --fix")
+        if as_json:
+            import json
+            print(json.dumps({"results": [], "error": msg}))
+        else:
+            print(f"ERROR: {msg}", file=sys.stderr)
+        sys.exit(1)

@@ -308,6 +308,11 @@ case "${1:-}" in
       bash "$VAULT/bin/kb-update-skills" --if-needed >&2 \
         || echo "kb: could not refresh agent skills; run 'kb update-skills' to retry." >&2
     fi
+    # After an update that changed requirements.txt (even one made by an older
+    # `kb update`), install it once in the venv, so no manual pip step is needed.
+    if [ "$VAULT_SOURCE" != "none found" ] && declare -F kb_deps_sync >/dev/null; then
+      kb_deps_sync "$VAULT" "${KB_VENV:-$VAULT/.venv}" --if-needed || true
+    fi
     ;;
 esac
 
