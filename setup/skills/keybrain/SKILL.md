@@ -7,15 +7,17 @@ description: Use when the user asks to search, consult, save, remember, process,
 
 Use KeyBrain as the user's local-first persistent memory and research base.
 
-KeyBrain lives at `${KB_VAULT:-$HOME/Knowledge}` and provides:
+KeyBrain lives at `${KB_VAULT:-$HOME/Knowledge}`. One command, `kb`, does everything; if it is not on `PATH`, use `${KB_VAULT:-$HOME/Knowledge}/bin/kb`.
 
-- Durable capture with `kb`
-- Semantic search with `kb-search-semantic`
-- Inbox processing with `kb process`
-- Installation diagnostics with `kb doctor`
-- Cron inspection/generation with `kb cron status` and `kb cron print`
-- Indexing with `kb-index`
-- Memory consolidation with `kb-dream`
+| Need | Command |
+|---|---|
+| Find notes | `kb search "<query>" --json --unique-files -n 8 --max-tokens 2000` |
+| Read one note | `kb get-note <path> --max-tokens 1500` |
+| Save something | `kb "text or URL"` or `kb add <file>` |
+| Vault state, privacy | `kb status --json` |
+| Something broken | `kb doctor` (each problem ends with a `Fix:` command) |
+
+Output with `--json` is stable for agents. `--max-tokens` keeps results inside your context budget.
 
 ## Search First
 
@@ -24,16 +26,14 @@ When the user asks to search or consult their KB:
 1. Extract the actual search query from the user's request.
 2. Run:
    ```bash
-   kb-search-semantic "<query>" --results 8 --unique-files --max-tokens 2000
+   kb search "<query>" --json --unique-files -n 8 --max-tokens 2000
    ```
-   If `kb-search-semantic` is not on `PATH`, run:
-   ```bash
-   ${KB_VAULT:-$HOME/Knowledge}/bin/kb-search-semantic "<query>" --results 8 --unique-files --max-tokens 2000
-   ```
-   If the command rejects these options (KeyBrain older than this version), run it again without them.
-3. If semantic search fails with a ChromaDB readonly database error, explain that the agent needs filesystem permission to the KeyBrain vault and retry only if the current environment has that access.
-4. Answer from the excerpts when they are enough. Open a source file only when an excerpt is cut off, and read only the section you need.
-5. Answer the user's question directly. Cite vault-relative paths when useful.
+   On KeyBrain 0.7 and older `kb search` saves a note instead; there, use `kb-search-semantic "<query>" --results 8 --unique-files --max-tokens 2000`. If the command rejects these options, run it again without them.
+3. If the result has an `error` with a `Fix:` command (no index yet, ChromaDB missing), tell the user that command. If it is a ChromaDB readonly database error, explain that the agent needs filesystem permission to the KeyBrain vault and retry only if the current environment has that access.
+4. Answer from the excerpts when they are enough. When one is cut off, read the rest with `kb get-note <path> --max-tokens 1500`, not the whole file.
+5. Answer the user's question directly, citing the vault-relative paths you used.
+
+`kb ask` is for people: it calls an agent to write the answer. You are the agent, so search and answer yourself.
 
 ## Save Durable Knowledge
 
@@ -76,7 +76,7 @@ kb process
 kb status
 kb doctor
 kb cron status
-kb-index --force
+kb index --force
 kb-dream --days 30
 kb update
 ```
