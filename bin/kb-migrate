@@ -194,13 +194,25 @@ replace_all() {
   printf '%s' "$out$text"
 }
 
-# rewrite_cron_line <line> → the line with logs pointed at the state folder
-# and KB_VENV/KB_CHROMADB added to the inbox job when the terminal sets them.
+# rewrite_cron_line <line> → the line with logs pointed at the state folder,
+# its runs recorded there, and KB_VENV/KB_CHROMADB added to the inbox job when
+# the terminal sets them.
 rewrite_cron_line() {
-  local line="$1" p head rest assign="" key
+  local line="$1" p head rest assign="" key job mine=false
   while IFS= read -r p; do
     line=$(replace_all "$line" "$p/logs/cron" "$STATE/cron")
+    case "$line" in *"$p/bin/"*) mine=true ;; esac
   done < <(vault_prefixes)
+  # A line for another vault keeps its own marks and settings.
+  if [ "$mine" = false ]; then
+    printf '%s' "$line"
+    return
+  fi
+  job=$(kb_cron_job "$line")
+  # Record each run in the state folder (kb cron status and kb doctor read it).
+  if [ -n "$job" ] && ! kb_cron_mark_of "$line" >/dev/null; then
+    line="$line$(kb_cron_mark_suffix "$STATE/cron-$job.last")"
+  fi
   case "$line" in *process-inbox.sh*) ;; *) printf '%s' "$line"; return ;; esac
   for key in KB_VENV KB_CHROMADB; do
     [ -n "${!key:-}" ] || continue
@@ -259,6 +271,9 @@ migrate_crontab() {
     echo "KeyBrain: could not update the crontab; left as it is." >&2
     return 0
   fi
+  for i in process dream; do
+    case "$next" in *"$STATE/cron-$i.last"*) kb_cron_mark_never "$STATE/cron-$i.last" ;; esac
+  done
   echo "KeyBrain updated $changed line(s) of its own in your crontab (copy of the old one: $backup):" >&2
   for i in "${!before[@]}"; do
     echo "  before: ${before[$i]}" >&2
