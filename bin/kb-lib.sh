@@ -290,7 +290,7 @@ kb_human_age() {
 # kb_cron_last <line> → "<level>|<message>" about the job's last run, where
 # level is ok, warn or info.
 kb_cron_last() {
-  local line="$1" mark code t now age interval log last msg late=false
+  local line="$1" mark code t now age interval log last msg late=false lock lt
   if ! mark=$(kb_cron_mark_of "$line"); then
     printf 'info|runs are not recorded yet; any kb command from your terminal adds that to this line\n'
     return 0
@@ -313,6 +313,17 @@ kb_cron_last() {
       printf 'info|set up %s ago; no run yet\n' "$(kb_human_age "$age")"
     fi
     return 0
+  fi
+  # Runs skip while another holds the inbox lock, and each skip ends with 0,
+  # so a run that hangs would look fine: check the lock's age too.
+  lock="$(dirname "$mark")/.process-inbox.lock"
+  if [ "$(kb_cron_job "$line")" = "process" ] && kb_lock_busy "$lock"; then
+    lt=$(date -r "$lock" +%s 2>/dev/null || echo "$now")
+    if [ $(( now - lt )) -gt $(( ${interval:-3600} * 2 + 600 )) ]; then
+      printf 'warn|an inbox run has been working for %s (pid %s), and later runs skip meanwhile; it may be stuck\n' \
+        "$(kb_human_age $(( now - lt )))" "$(cat "$lock/pid" 2>/dev/null || echo '?')"
+      return 0
+    fi
   fi
   if [ "$code" = "0" ]; then
     if [ "$late" = true ]; then

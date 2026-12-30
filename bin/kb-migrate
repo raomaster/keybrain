@@ -198,10 +198,16 @@ replace_all() {
 # its runs recorded there, and KB_VENV/KB_CHROMADB added to the inbox job when
 # the terminal sets them.
 rewrite_cron_line() {
-  local line="$1" p head rest assign="" key job
+  local line="$1" p head rest assign="" key job mine=false
   while IFS= read -r p; do
     line=$(replace_all "$line" "$p/logs/cron" "$STATE/cron")
+    case "$line" in *"$p/bin/"*) mine=true ;; esac
   done < <(vault_prefixes)
+  # A line for another vault keeps its own marks and settings.
+  if [ "$mine" = false ]; then
+    printf '%s' "$line"
+    return
+  fi
   job=$(kb_cron_job "$line")
   # Record each run in the state folder (kb cron status and kb doctor read it).
   if [ -n "$job" ] && ! kb_cron_mark_of "$line" >/dev/null; then

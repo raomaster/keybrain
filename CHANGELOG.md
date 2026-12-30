@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kb cron install` failed on macOS when KeyBrain's cron block was already in the crontab (macOS `awk` refused the block).
 
 ### Added
+- `kb doctor` and `kb cron status` warn when an inbox run has held the lock for longer than two runs, since later runs skip and still end fine.
 - Cron run marks: each KeyBrain cron line records when it last ran and how it ended in this computer's state folder (`cron-process.last`, `cron-dream.last`). `kb cron status` and `kb doctor` warn when the last run failed, showing the last line of its log, when a job never ran after it was set up, or when cron stopped running it. It also catches the case where cron cannot open the script at all, as when macOS keeps cron out of the vault's disk. Existing crontab lines get the mark the next time `kb` runs from a terminal (KeyBrain's own lines only, with a copy of the old crontab); nothing else changes.
 
 ## [0.6.0] - 2026-12-30

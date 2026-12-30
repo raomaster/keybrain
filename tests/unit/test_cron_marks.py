@@ -168,3 +168,34 @@ def test_schedules_and_ages():
     assert sh("kb_cron_interval '0 2 * * 1 x'") == ""
     assert sh("kb_human_age 30; echo; kb_human_age 900; echo; kb_human_age 10800; echo; kb_human_age 259200") \
         == "30 s\n15 min\n3 h\n3 days"
+
+
+def test_a_run_that_hangs_is_reported_even_though_skips_end_fine(tmp_path, kb_state):
+    vault = make_vault(tmp_path)
+    assert cron(vault, "install", "--no-dream").returncode == 0
+    state = kb_state(vault)
+    (state / "cron-process.last").write_text("0\n")  # the skips keep writing 0
+    lock = state / ".process-inbox.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{os.getpid()}\n")
+    age(lock, 5 * 3600)
+    out = doctor(vault).stdout
+    assert "an inbox run has been working for 5 h" in out and "may be stuck" in out
+    age(lock, 60)  # a run working for a minute is normal
+    assert "finished fine" in doctor(vault).stdout
+
+
+def test_migration_leaves_other_vaults_lines_alone(tmp_path, kb_state):
+    vault = make_vault(tmp_path)
+    other_vault = tmp_path / "Other"
+    crontab = Path(os.environ["KB_CRONTAB_FILE"])
+    crontab.parent.mkdir(parents=True, exist_ok=True)
+    theirs = f"*/15 * * * * KB_VAULT='{other_vault}' '{other_vault}/bin/process-inbox.sh' >> '/tmp/o.log' 2>&1"
+    crontab.write_text(
+        f"*/15 * * * * KB_VAULT='{vault}' '{vault}/bin/process-inbox.sh' >> '/tmp/x.log' 2>&1\n" + theirs + "\n")
+    env = env_for(vault, KB_VENV="/opt/venv")
+    r = subprocess.run(["bash", str(MIGRATE), "--interactive"], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    lines = crontab.read_text().splitlines()
+    assert f"'{kb_state(vault)}/cron-process.last'" in lines[0] and "KB_VENV='/opt/venv'" in lines[0]
+    assert lines[1] == theirs
