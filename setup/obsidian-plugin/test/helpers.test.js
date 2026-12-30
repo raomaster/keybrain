@@ -68,3 +68,48 @@ test('Spanish speakers get Spanish', () => {
   assert.equal(h.language(), 'en');
   for (const key of Object.keys(h.TEXT.en)) assert.ok(key in h.TEXT.es, `missing es text: ${key}`);
 });
+
+test('parseAsk reads kb ask --json, with noise before it', () => {
+  const ok = h.parseAsk('kb: refreshing skills\n{"answer":"A [1]","sources":[{"n":1,"path":"p.md","title":"P"}],"warning":"cites no note"}');
+  assert.equal(ok.answer, 'A [1]');
+  assert.equal(ok.sources[0].path, 'p.md');
+  assert.equal(ok.warning, 'cites no note');
+  assert.equal(h.parseAsk('').error, 'no output');
+  assert.equal(h.parseAsk('Traceback\nboom').error, 'Traceback\nboom');
+});
+
+test('parseDoctor keeps warnings and failures with their fix', () => {
+  const out = [
+    'KeyBrain doctor', '  Vault: /v',
+    '[OK]   inbox/ exists',
+    '[WARN] search index not built',
+    '       Fix: kb index',
+    '[FAIL] opencode not found',
+    '       Fix: kb init',
+    '[WARN] no git remote',
+    'Summary: 1 ok, 2 warning(s), 1 failure(s)',
+  ].join('\n');
+  const { problems, checked } = h.parseDoctor(out);
+  assert.equal(checked, true);
+  assert.deepEqual(problems, [
+    { level: 'warn', text: 'search index not built', fix: 'kb index' },
+    { level: 'fail', text: 'opencode not found', fix: 'kb init' },
+    { level: 'warn', text: 'no git remote', fix: '' },
+  ]);
+  assert.deepEqual(h.parseDoctor('Usage: kb <text>'), { problems: [], checked: false });
+});
+
+test('parseStatus reads kb status --json and reports what is not JSON', () => {
+  assert.equal(h.parseStatus('kb: refreshing\n{"version":"0.7.0","inbox":{"pending":2}}').inbox.pending, 2);
+  assert.equal(h.parseStatus('ERROR: vault not found').error, 'ERROR: vault not found');
+});
+
+test('privacySummary says plainly where notes go', () => {
+  const t = h.TEXT.en;
+  assert.deepEqual(h.privacySummary({ private: true }, t), ['Your notes stay on this computer.']);
+  const cloud = { private: false, process: { local: false, provider: 'anthropic' }, ask: { local: false, provider: 'anthropic' } };
+  assert.deepEqual(h.privacySummary(cloud, t), ['Filing the inbox sends notes to anthropic.', 'kb ask sends notes to anthropic.']);
+  const unknown = { private: false, process: { local: null, provider: null }, ask: { local: true, provider: 'ollama' } };
+  assert.match(h.privacySummary(unknown, t)[0], /can't tell if it is local/);
+  assert.deepEqual(h.privacySummary(null, t), []);
+});
