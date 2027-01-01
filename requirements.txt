@@ -2,7 +2,7 @@ chromadb>=1.5.9
 # tokenizers 1.0 (December 15, 2026) removed enable_truncation, which ChromaDB's
 # default embedder and kb_embed.py call: indexing and search fail with it.
 tokenizers<1
-markitdown[pdf,docx,xlsx,pptx]>=0.1.7
+markitdown[pdf,docx,xlsx,pptx]>=0.1.10
 # kb mcp and kb connect: the official MCP Python SDK. It needs Python 3.11+;
 # with an older Python it is skipped and the kb commands and skill keep working.
 mcp>=2.4,<3; python_version >= "3.11"
