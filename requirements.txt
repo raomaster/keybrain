@@ -5,4 +5,4 @@ tokenizers<1
 markitdown[pdf,docx,xlsx,pptx]>=0.1.7
 # kb mcp and kb connect: the official MCP Python SDK. It needs Python 3.11+;
 # with an older Python it is skipped and the kb commands and skill keep working.
-mcp>=2.4,<3; python_version >= "3.11"
+mcp>=2.4.1,<3; python_version >= "3.11"
